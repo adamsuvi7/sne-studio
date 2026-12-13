@@ -1,4 +1,4 @@
-import type { ImageObj, TextObj } from '../types'
+import type { DesignObject, ImageObj, TextObj } from '../types'
 import { makeImage } from '../engine/factory'
 import { boxOf, intersects } from '../engine/geometry'
 import { loadImage } from '../lib/images'
@@ -39,6 +39,27 @@ async function maskFor(src: string): Promise<string> {
   const id = uid()
   await addRecord({ id, name: src, kind: 'mask', width, height, blob: mask, addedAt: Date.now() })
   return `asset:${id}`
+}
+
+/** Foto teratas di bawah teks ini, dan potongan subjeknya bila sudah ada. */
+export function subjectOf(objects: DesignObject[], text: TextObj) {
+  const at = objects.findIndex((o) => o.id === text.id), b = boxOf(text)
+  const photo = objects.slice(0, at).findLast((o): o is ImageObj => o.type === 'image' && !o.followId && !!o.originalSrc && !o.hidden && intersects(boxOf(o), b))
+  const cut = photo ? objects.findIndex((o) => o.type === 'image' && o.followId === photo.id) : -1
+  return { at, photo, cut, behind: cut > at }
+}
+/** Pindahkan teks ke belakang atau ke depan subjek fotonya; potongan subjek dibuat bila belum ada. */
+export async function toggleBehind(text: TextObj) {
+  const objects = () => findPage(useDoc.getState().doc!, useUI.getState().pageId).objects
+  const { photo, cut, behind } = subjectOf(objects(), text)
+  if (!photo) return useUI.getState().notify('Isi dulu bingkai foto di bawah teks ini', true)
+  if (cut < 0) await toggleSubject(photo)
+  editPage((p) => {
+    const now = subjectOf(p.objects as DesignObject[], text)
+    if (now.cut < 0 || now.behind !== behind) return // pemisahan gagal, atau posisinya sudah benar
+    const [t] = p.objects.splice(now.at, 1), c = p.objects.findIndex((o) => o.type === 'image' && o.followId === photo.id)
+    p.objects.splice(behind ? c + 1 : c, 0, t)
+  })
 }
 
 /** Nyalakan/matikan salinan subjek yang berdiri di depan teks. */

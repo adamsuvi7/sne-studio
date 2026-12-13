@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { addPage, align, copySelected, copyStyle, duplicateSelected, expandGroups, groupSelected, imageToBackground, pasteClip, pasteStyle, removeSelected, reorder, select, currentPage, toggleLock, ungroupSelected } from '../stores/actions'
+import { addPage, align, copySelected, copyStyle, detachImage, duplicateSelected, expandGroups, groupSelected, imageToBackground, pasteClip, pasteStyle, removeSelected, reorder, select, currentPage, slideCuts, splitFrame, toggleLock, ungroupSelected } from '../stores/actions'
 import { findPage, useDoc } from '../stores/documentStore'
 import { useUI } from '../stores/uiStore'
 import { screenToPage } from '../engine/view'
@@ -33,7 +33,8 @@ export function ContextMenu() {
     [allLocked ? 'Buka kunci' : 'Kunci', toggleLock], null,
     ['Bawa maju', () => reorder('forward')], ['Bawa mundur', () => reorder('backward')], ['Paling depan', () => reorder('front')], ['Paling belakang', () => reorder('back')], null,
     ['Tengah horizontal', () => align('center')], ['Tengah vertikal', () => align('middle')],
-    ...(objs.length === 1 && o.type === 'image' && o.originalSrc ? [null, ['CopyCat Grade', () => set({ panel: 'grade' })] as Item, ['Crop', () => set({ cropping: o.id }), undefined, o.locked] as Item, ['Jadikan latar halaman', imageToBackground] as Item] : []),
+    ...(objs.length === 1 && o.type === 'image' && o.originalSrc ? [null, ...(o.isFrame ? [['Detach Image', detachImage] as Item] : []), ['CopyCat Grade', () => set({ panel: 'grade' })] as Item, [o.isFrame ? 'Geser foto di bingkai' : 'Crop', () => set({ cropping: o.id }), undefined, o.locked && !o.isFrame] as Item, ['Jadikan latar halaman', imageToBackground] as Item] : []),
+    ...(objs.length === 1 && slideCuts(o).length ? [null, ['Pecah frame per slide', splitFrame] as Item] : []),
   ] : [
     ['Tempel di sini', pasteHere, 'Ctrl V', !clip], ['Pilih semua', () => select(currentPage().objects.filter((x) => !x.locked && !x.hidden).map((x) => x.id)), 'Ctrl A'], ['Tambah halaman', addPage],
   ]

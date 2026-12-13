@@ -1,6 +1,7 @@
 import type { DesignObject, Fill, ImageObj, Page, TemplateDef, TextObj } from '../types'
 import { makeFrame, makeImage, makeLine, makePage, makeShape, makeText } from '../engine/factory'
 import { coverCrop } from '../engine/crop'
+import { editorialPage, HEIGHT, SLIDE } from './editorial'
 import { newGrade } from '../engines/colorGrading/types'
 
 // Template = data JSON berskema TemplateDef. Fungsi pendek di bawah hanya menyingkat penulisan objeknya.
@@ -29,6 +30,7 @@ export const CATEGORIES = [CAROUSEL, POST, STORY, A4, YT, DECK, CARD]
 const pano = (slides: number, w: number, h: number, background: string, ...objects: DesignObject[]): Page => ({ ...page(background, ...objects), width: w * slides, height: h, slideW: w })
 
 export const STARTERS: TemplateDef[] = [
+  tpl('editorial-13', 'Editorial Story Carousel (13 Slides — 3:4)', CAROUSEL, SLIDE, HEIGHT, editorialPage()),
   tpl('pano-trip', 'Panorama Perjalanan', CAROUSEL, 1080, 1350, pano(3, 1080, 1350, STONE,
     t('Tiga hari di kota tanpa rencana', 70, 60, 3100, 190, { fontFamily: 'Instrument Serif', color: INK, lineHeight: 1 }),
     pic('cafe', 70, 330, 760, 950),

@@ -1,8 +1,9 @@
 import type { DesignObject, Fill, ImageObj, Page } from '../types'
 import type { GradeParams } from '../engines/colorGrading/types'
-import { cloneObjects, clonePage, makeImage, makePage } from '../engine/factory'
+import { cloneObjects, clonePage, makeFrame, makeImage, makePage, slotLabel } from '../engine/factory'
+import { frameNear } from '../engine/frames'
 import { fillImage } from '../engine/crop'
-import { boxOf, hitObject, unionBox } from '../engine/geometry'
+import { boxOf, toPage, unionBox } from '../engine/geometry'
 import { magicResize, pageInSize } from '../engine/resize'
 import { frameOf, sizeOf, slideCount, type PageSize } from '../engine/size'
 import { uid } from '../lib/util'
@@ -44,24 +45,30 @@ function viewCenter() {
   return { x: (i + 0.5) * slideW, y: height / 2 }
 }
 
+/** Frame baru mendapat nomor slot berikutnya di halaman ini. */
+export function numberSlots(objs: DesignObject[]): DesignObject[] {
+  let n = Math.max(0, ...currentPage().objects.map((o) => (o.type === 'image' && o.slot?.n) || 0))
+  return objs.map((o) => (o.type === 'image' && o.isFrame ? { ...o, slot: { ...o.slot, n: ++n } } : o))
+}
+
 export function addObjects(objs: DesignObject[], at?: { x: number; y: number }) {
   const at0 = viewCenter()
   const b = unionBox(objs.map(boxOf))
   const dx = (at?.x ?? at0.x) - b.x - b.w / 2, dy = (at?.y ?? at0.y) - b.y - b.h / 2
-  const placed = objs.map((o) => ({ ...o, x: o.x + dx, y: o.y + dy }))
+  const placed = numberSlots(objs).map((o) => ({ ...o, x: o.x + dx, y: o.y + dy }))
   editPage((p) => { p.objects.push(...placed) })
   ui().set({ sel: placed.map((o) => o.id), drawing: false, editingText: null })
 }
 
 export interface ImageSource { src: string; w: number; h: number; name: string }
 
-/** Frame teratas di bawah titik, untuk foto yang dijatuhkan. */
-export const frameAt = (x: number, y: number): ImageObj | undefined =>
-  [...currentPage().objects].reverse().find((o): o is ImageObj => o.type === 'image' && o.isFrame && !o.locked && !o.hidden && hitObject(o, x, y))
+/** Frame yang akan menerima foto di titik halaman ini; jarak "mendekati" mengikuti ukuran di layar. */
+export const dropTarget = (x: number, y: number, ok?: (f: ImageObj) => boolean) => frameNear(currentPage().objects, x, y, Math.min(16 / ui().zoom, 90), ok)
 
-export function insertImage(s: ImageSource, at?: { x: number; y: number }) {
+/** `into`: frame tujuan, atau null untuk menaruh foto bebas walau di atas frame. */
+export function insertImage(s: ImageSource, at?: { x: number; y: number }, into?: ImageObj | null) {
   const sel = selected()
-  const target = at ? frameAt(at.x, at.y) : sel.length === 1 && sel[0].type === 'image' && sel[0].isFrame && !sel[0].originalSrc ? sel[0] : undefined
+  const target = into !== undefined ? into : at ? dropTarget(at.x, at.y) : sel.length === 1 && sel[0].type === 'image' && sel[0].isFrame && !sel[0].originalSrc ? sel[0] : undefined
   if (target) {
     patchObjects([target.id], { ...fillImage(target, s.src, s.w, s.h), name: s.name })
     return select([target.id])
@@ -69,6 +76,42 @@ export function insertImage(s: ImageSource, at?: { x: number; y: number }) {
   const { width, height } = frameOf(pageSize())
   const k = Math.min((width * 0.6) / s.w, (height * 0.6) / s.h)
   addObjects([makeImage(s.src, s.w, s.h, { name: s.name, width: s.w * k, height: s.h * k })], at)
+}
+
+/** Keluarkan foto dari frame: fotonya kembali utuh ke canvas, framenya kosong lagi. */
+export function detachImage() {
+  const f = selected()[0]
+  if (f?.type !== 'image' || !f.isFrame || !f.originalSrc) return
+  const k = Math.min((f.width * 0.8) / f.naturalW, (f.height * 0.8) / f.naturalH), width = f.naturalW * k, height = f.naturalH * k
+  const c = toPage(f, (f.width - width) / 2, (f.height - height) / 2)
+  const photo = makeImage(f.originalSrc, f.naturalW, f.naturalH, { name: f.name, x: c.x, y: c.y, width, height, rotation: f.rotation, flipX: f.flipX, flipY: f.flipY, gradeParams: f.gradeParams })
+  editPage((p) => {
+    const i = p.objects.findIndex((o) => o.id === f.id)
+    const empty: ImageObj = { ...f, originalSrc: null, naturalW: 1, naturalH: 1, crop: { x: 0, y: 0, w: 1, h: 1 }, flipX: false, flipY: false, gradeParams: null, name: f.slot ? slotLabel(f.slot.n) : 'Frame' }
+    p.objects.splice(i, 1, empty)
+    p.objects.push(photo)
+  })
+  ui().set({ sel: [photo.id], cropping: null })
+}
+
+/** Batas slide yang dilewati frame kosong; dipakai untuk memecahnya menjadi satu foto per slide. */
+export function slideCuts(o: DesignObject): number[] {
+  const { width, slideW } = pageSize()
+  if (!slideW || o.type !== 'image' || !o.isFrame || o.originalSrc || o.rotation || o.mask !== 'none' || o.cornerRadius) return []
+  return Array.from({ length: Math.round(width / slideW) - 1 }, (_, i) => (i + 1) * slideW).filter((x) => x > o.x + 1 && x < o.x + o.width - 1)
+}
+/** Satu frame panorama menjadi beberapa frame bersambung, untuk diisi foto yang berbeda. */
+export function splitFrame() {
+  const f = selected()[0], cuts = f ? slideCuts(f) : []
+  if (f?.type !== 'image' || !cuts.length) return
+  const xs = [f.x, ...cuts, f.x + f.width], taken = currentPage().objects.filter((o) => o.id !== f.id)
+  let n = Math.max(f.slot?.n ?? 0, ...taken.map((o) => (o.type === 'image' && o.slot?.n) || 0))
+  const parts = xs.slice(1).map((x, i) => {
+    const slot = { dark: f.slot?.dark, n: i || !f.slot ? ++n : f.slot.n }
+    return makeFrame('none', x - xs[i], f.height, { x: xs[i], y: f.y, stroke: f.stroke, strokeWidth: f.strokeWidth, locked: f.locked, slot, name: slotLabel(slot.n) })
+  })
+  editPage((p) => { p.objects.splice(p.objects.findIndex((o) => o.id === f.id), 1, ...parts) })
+  ui().set({ sel: [parts[0].id] })
 }
 
 export function removeSelected() {
@@ -82,7 +125,7 @@ export function duplicateSelected() {
   const objs = selected()
   if (!objs.length) return
   const d = Math.round(frameOf(pageSize()).width * 0.02)
-  const copies = cloneObjects(objs, d, d).map((o) => ({ ...o, locked: false }))
+  const copies = numberSlots(cloneObjects(objs, d, d)).map((o) => ({ ...o, locked: false }))
   editPage((p) => { p.objects.push(...copies) })
   ui().set({ sel: copies.map((o) => o.id) })
 }
@@ -98,7 +141,7 @@ export function pasteClip(at?: { x: number; y: number }) {
   const { clip } = ui()
   if (!clip) return
   if (at) return addObjects(cloneObjects(clip.objects), at)
-  const copies = cloneObjects(clip.objects, 24, 24)
+  const copies = numberSlots(cloneObjects(clip.objects, 24, 24))
   editPage((p) => { p.objects.push(...copies) })
   ui().set({ sel: copies.map((o) => o.id), clip: { ...clip, objects: clip.objects.map((o) => ({ ...o, x: o.x + 24, y: o.y + 24 })) } })
 }

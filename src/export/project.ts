@@ -46,9 +46,10 @@ export function parseProject(text: string): ProjectFile {
       if (!TYPES.has(o?.type) || typeof o.id !== 'string' || ![o.x, o.y, o.rotation].every((v) => num(v)) || ![o.width, o.height].every((v) => num(v, 0))) throw bad('elemen')
       if (o.type === 'text' && (typeof o.text !== 'string' || typeof o.fontFamily !== 'string' || !num(o.fontSize, 0.1, 10000))) throw bad('teks')
       if (o.type === 'draw' && (!Array.isArray(o.points) || o.points.length < 2)) throw bad('goresan')
-      if (o.type === 'shape' && !o.fill) throw bad('warna bentuk')
+      if (o.type === 'shape' && (!o.fill || (o.blur !== undefined && !num(o.blur, 0, 1000)))) throw bad('bentuk')
       if (o.type === 'image') {
         if (!o.crop || ![o.crop.x, o.crop.y, o.crop.w, o.crop.h].every((v) => num(v, -0.01, 1.01))) throw bad('potongan foto')
+        if (o.slot && (!num(o.slot.n) || (o.slot.at && !(Array.isArray(o.slot.at) && o.slot.at.length === 2 && o.slot.at.every((v) => num(v)))))) throw bad('slot foto')
         // Hanya foto di dalam file atau contoh bawaan: URL luar akan membocorkan siapa yang membuka file ini
         for (const s of [o.originalSrc, o.maskSrc ?? null]) if (s !== null && !(typeof s === 'string' && ((s.startsWith('asset:') && ids.has(s.slice(6))) || /^\/samples\/[\w-]+\.jpg$/.test(s)))) throw bad('sumber foto')
       }

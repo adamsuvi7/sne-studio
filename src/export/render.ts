@@ -57,13 +57,16 @@ const release = (images: Map<string, Drawable>) => images.forEach((i) => { if (i
 export async function renderRegions(doc: DesignDoc, page: Page, regions: Region[], opt: RenderOptions, each: (c: HTMLCanvasElement, i: number) => Promise<void> | void): Promise<void> {
   const { width, height } = sizeOf(doc, page), s = opt.scale
   const images = await load(page, opt)
+  // Kaca yang melintasi batas slide butuh isi slide sebelahnya, supaya buramnya menyambung
+  const bleed = Math.ceil(Math.max(0, ...page.objects.map((o) => (o.type === 'shape' && !o.hidden && o.blur) || 0)) * 3 * s)
   try {
     for (const [i, r] of regions.entries()) {
       const x0 = Math.round(r.x * s), y0 = Math.round(r.y * s)
       const c = newCanvas(Math.round((r.x + r.w) * s) - x0, Math.round((r.y + r.h) * s) - y0)
-      const ctx = c.getContext('2d')!
-      ctx.setTransform(s, 0, 0, s, -x0, -y0)
+      const wide = bleed ? newCanvas(c.width + bleed * 2, c.height) : c, ctx = wide.getContext('2d')!
+      ctx.setTransform(s, 0, 0, s, bleed - x0, -y0)
       drawPage(ctx, page, width, height, images, opt)
+      if (bleed) { c.getContext('2d')!.drawImage(wide, -bleed, 0); wide.width = 0 }
       await each(c, i)
     }
   } finally { release(images) }

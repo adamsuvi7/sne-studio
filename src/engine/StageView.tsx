@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Group, Layer, Line, Rect, Shape, Stage, Transformer } from 'react-konva'
 import type Konva from 'konva'
 import type { DesignObject, ImageObj, TextObj } from '../types'
@@ -7,17 +7,19 @@ import { isImageFile } from '../lib/images'
 import { clamp, isTyping, uid } from '../lib/util'
 import { cloneObjects, makeDraw } from './factory'
 import { fillImage, refitCrop } from './crop'
+import { isBackdrop } from './frames'
+import { tracePath } from './paths'
 import { CropOverlay, useCrop } from './CropOverlay'
 import { drawBackground, strokePath } from './draw'
 import { boxOf, hitObject, intersects, toLocal, unionBox, type Box } from './geometry'
-import { ObjectNode, nodes } from './ObjectNode'
+import { DropGhost, ObjectNode, nodes } from './ObjectNode'
 import { scaleObject } from './resize'
 import { snapEdge, snapMove, type Guide } from './snapping'
 import { TextEditor } from './TextEditor'
 import { fitView, screenToPage, zoomTo } from './view'
 import { sizeOf } from './size'
 import { Rulers, SliceChrome, SliceGuides } from './SliceOverlay'
-import { addObjects, expandGroups, frameAt, insertImage, patchObjects, select, setGrade, type ImageSource } from '../stores/actions'
+import { addObjects, dropTarget, expandGroups, insertImage, numberSlots, patchObjects, select, setGrade, type ImageSource } from '../stores/actions'
 import { useAssets } from '../stores/assetStore'
 import { findPage, useDoc } from '../stores/documentStore'
 import { useUI } from '../stores/uiStore'
@@ -29,11 +31,31 @@ const SNAP_PX = 6
 export const DND = 'application/x-cravto'
 export type DragPayload = { kind: 'objects'; objects: DesignObject[] } | { kind: 'image'; image: ImageSource }
 
+/** Isi seretan dari panel. Browser menyembunyikan dataTransfer selama dragover, padahal pratinjau di frame butuh fotonya. */
+let dragged: DragPayload | null = null
+export function startDnd(e: React.DragEvent, p: DragPayload) {
+  dragged = p
+  e.dataTransfer.setData(DND, JSON.stringify(p))
+  e.dataTransfer.effectAllowed = 'copy'
+}
+
 const ui = () => useUI.getState()
+/** Tandai frame tujuan; hanya menulis state saat tujuannya berganti. */
+const aim = (f: ImageObj | undefined, image: ImageSource | null, from?: string) => {
+  if (ui().drop?.frame !== f?.id) ui().set({ drop: f ? { frame: f.id, image: image && { src: image.src, w: image.w, h: image.h }, from } : null })
+}
 const page = () => findPage(useDoc.getState().doc!, ui().pageId)
 const size = () => sizeOf(useDoc.getState().doc!, page())
 const topAt = (x: number, y: number, ok: (o: DesignObject) => boolean = () => true) =>
   [...page().objects].reverse().find((o) => !o.hidden && !(o.type === 'image' && o.followId) && ok(o) && hitObject(o, x, y)) // potongan subjek tembus klik: teks di belakangnya tetap bisa diseret
+
+/** Seperti klik ganda: frame terkunci tetap kena, karena yang terkunci posisinya, bukan fotonya. */
+const openable = (o: DesignObject) => !o.locked || (o.type === 'image' && o.isFrame)
+/** Objek yang terpilih saat diklik. Gradasi terkunci di atas frame latar tembus klik ke framenya; gradasinya sendiri dipilih dari panel Lapisan. */
+const pickAt = (x: number, y: number) => {
+  const hit = topAt(x, y), below = hit && !openable(hit) ? topAt(x, y, openable) : undefined
+  return below?.locked ? below : hit
+}
 
 /** Jadikan foto di canvas sebagai referensi warna untuk foto-foto target. */
 async function applyCanvasReference(ref: ImageObj, targets: string[]) {
@@ -49,7 +71,7 @@ async function applyCanvasReference(ref: ImageObj, targets: string[]) {
 
 export function StageView() {
   const doc = useDoc((s) => s.doc)!
-  const { pageId, sel, zoom, pan, viewport, editingText, cropping, drawing, draw, pickRefFor, split, fitMode, rulers, safe } = useUI()
+  const { pageId, sel, zoom, pan, viewport, editingText, cropping, drawing, draw, pickRefFor, split, fitMode, rulers, safe, drop } = useUI()
   const cur = findPage(doc, pageId)
   const { width: W, height: H, slideW } = useMemo(() => sizeOf(doc, cur), [doc, cur])
   const showRulers = rulers ?? !!slideW
@@ -63,6 +85,7 @@ export function StageView() {
   const [space, setSpace] = useState(false)
   const [panning, setPanning] = useState(false)
   const [hover, setHover] = useState<string | null>(null)
+  const cropApi = useRef<ReturnType<typeof useCrop> | null>(null)
 
   const picked = cur.objects.filter((o) => sel.includes(o.id) && !o.hidden)
   const crop = picked.find((o): o is ImageObj => o.id === cropping && o.type === 'image' && !!o.originalSrc)
@@ -112,6 +135,8 @@ export function StageView() {
       e.preventDefault()
       const r = el.getBoundingClientRect()
       if (e.ctrlKey || e.metaKey) return zoomTo(ui().zoom * Math.exp(-clamp(e.deltaY, -22, 22) * 0.01), { x: e.clientX - r.left, y: e.clientY - r.top })
+      const c = ui().cropping && cropApi.current
+      if (c) return c.setZoom(clamp(c.zoom * Math.exp(-clamp(e.deltaY, -60, 60) * 0.004), 1, 5))
       const { pan: p, set } = ui()
       const [dx, dy] = e.shiftKey && !e.deltaX ? [e.deltaY, 0] : [e.deltaX, e.deltaY]
       set({ pan: { x: p.x - dx, y: p.y - dy }, fitMode: false })
@@ -176,13 +201,13 @@ export function StageView() {
     const s = { x: e.clientX, y: e.clientY }
     const tag = `g:drag${uid()}`
     let ids: string[] = [], start = new Map<string, DesignObject>(), box: Box = { x: 0, y: 0, w: 0, h: 0 }, others: Box[] = []
-    let moving = false, last = s
+    let moving = false
     const begin = (alt: boolean) => {
       moving = true
       const movable = page().objects.filter((o) => ui().sel.includes(o.id) && !o.locked)
       if (alt) {
         // Alt+drag: salinan yang digeser, aslinya tetap
-        const copies = cloneObjects(movable)
+        const copies = numberSlots(cloneObjects(movable))
         ids = copies.map((o) => o.id)
         useDoc.getState().edit((d) => { findPage(d, ui().pageId).objects.push(...copies) }, `${tag}:${ids.join()}`)
         ui().set({ sel: ids })
@@ -193,7 +218,6 @@ export function StageView() {
       others = page().objects.filter((o) => !set.has(o.id) && !o.hidden).map(boxOf)
     }
     track(e, (m) => {
-      last = { x: m.clientX, y: m.clientY }
       if (!moving) {
         if (Math.hypot(m.clientX - s.x, m.clientY - s.y) < 4) return
         begin(m.altKey)
@@ -207,18 +231,22 @@ export function StageView() {
       if (!(m.shiftKey && dy === 0)) dy += snap.dy
       setGuides(snap.guides)
       patchObjects(ids, (o) => ({ x: start.get(o.id)!.x + dx, y: start.get(o.id)!.y + dy }), tag)
+      const photo = ids.length === 1 ? start.get(ids[0]) : undefined
+      if (photo?.type !== 'image' || photo.isFrame || !photo.originalSrc) return
+      // Latar yang sudah terisi dilewati: kalau tidak, foto tidak pernah bisa ditaruh di atasnya. Ctrl = geser bebas.
+      const ok = (f: ImageObj) => !f.originalSrc || !isBackdrop(f, size()), p = screenToPage(...xy(local(m)))
+      const target = m.ctrlKey || m.metaKey ? undefined : dropTarget(p.x, p.y, ok) ?? dropTarget(box.x + dx + box.w / 2, box.y + dy + box.h / 2, ok)
+      aim(target, { src: photo.originalSrc, w: photo.naturalW, h: photo.naturalH, name: photo.name }, photo.id)
     }, (cancelled) => {
       setGuides([])
       if (!moving) { if (narrow) select([hit.id]); return }
-      // Foto yang dilepas di atas frame kosong masuk ke frame itu
-      const o = ids.length === 1 && !cancelled ? page().objects.find((x) => x.id === ids[0]) : undefined
-      if (o?.type !== 'image' || o.isFrame || !o.originalSrc) return
-      const p = screenToPage(...xy(local({ clientX: last.x, clientY: last.y })))
-      const frame = frameAt(p.x, p.y)
-      if (!frame || frame.originalSrc) return
+      // Foto yang dilepas di atas frame masuk ke frame itu
+      const frame = ui().drop && page().objects.find((x) => x.id === ui().drop!.frame), o = page().objects.find((x) => x.id === ids[0])
+      ui().set({ drop: null })
+      if (cancelled || !frame || o?.type !== 'image') return
       useDoc.getState().edit((d) => {
         const pg = findPage(d, ui().pageId), f = pg.objects.find((x) => x.id === frame.id) as ImageObj
-        Object.assign(f, fillImage(f, o.originalSrc!, o.naturalW, o.naturalH), { name: o.name, gradeParams: o.gradeParams })
+        Object.assign(f, fillImage(f, o.originalSrc!, o.naturalW, o.naturalH), { name: o.name, gradeParams: o.gradeParams, flipX: o.flipX, flipY: o.flipY })
         pg.objects = pg.objects.filter((x) => x.id !== o.id)
       }, `${tag}:${ids.join()}`)
       select([frame.id])
@@ -259,7 +287,7 @@ export function StageView() {
     }
     if (ui().drawing && e.button === 0) return startStroke(e)
 
-    const hit = topAt(p.x, p.y)
+    const hit = pickAt(p.x, p.y)
     const add = e.shiftKey
     if (e.button === 2) { if (hit ? !ui().sel.includes(hit.id) : true) select(hit ? [hit.id] : []); return }
     if (!hit) { if (!add) select([]); return startMarquee(e, add ? ui().sel : []) }
@@ -275,12 +303,12 @@ export function StageView() {
   const onDouble = (e: MouseEvent | TouchEvent) => {
     const at = 'changedTouches' in e ? e.changedTouches[0] : e
     const p = screenToPage(...xy(local(at)))
-    const hit = topAt(p.x, p.y, (o) => !o.locked)
+    const hit = topAt(p.x, p.y, openable)
     if (!hit || ui().drawing || ui().cropping) return
     // Klik ganda menembus grup: pilih anggotanya langsung
     ui().set({ sel: [hit.id] })
     if (hit.type === 'text') ui().set({ editingText: hit.id })
-    if (hit.type === 'image' && hit.originalSrc) ui().set({ cropping: hit.id })
+    if (hit.type === 'image') ui().set(hit.originalSrc ? { cropping: hit.id } : { panel: 'uploads' })
   }
 
   // ---- resize & rotate ----
@@ -341,31 +369,50 @@ export function StageView() {
   }
 
   // ---- drop dari panel atau dari komputer ----
+  useEffect(() => {
+    const end = () => { dragged = null; ui().set({ drop: null }) }
+    window.addEventListener('dragend', end)
+    return () => window.removeEventListener('dragend', end)
+  }, [])
+  const onDragOver = (e: React.DragEvent) => {
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'copy'
+    const files = e.dataTransfer.types.includes('Files'), p = screenToPage(...xy(local(e)))
+    const image = !files && dragged?.kind === 'image' ? dragged.image : null
+    aim((files || image) && !e.ctrlKey && !e.metaKey ? dropTarget(p.x, p.y) : undefined, image)
+  }
   const onDrop = async (e: React.DragEvent) => {
     e.preventDefault()
-    const at = screenToPage(...xy(local(e)))
+    ui().set({ drop: null })
+    const at = screenToPage(...xy(local(e))), into = e.ctrlKey || e.metaKey ? null : dropTarget(at.x, at.y) ?? null
     const raw = e.dataTransfer.getData(DND)
     if (raw) {
       const d = JSON.parse(raw) as DragPayload
-      if (d.kind === 'image') insertImage(d.image, at)
+      if (d.kind === 'image') insertImage(d.image, at, into)
       else addObjects(cloneObjects(d.objects), at)
       return
     }
     const files = [...e.dataTransfer.files].filter(isImageFile)
-    for (const a of await useAssets.getState().upload(files)) insertImage({ src: `asset:${a.id}`, w: a.width, h: a.height, name: a.name }, at)
+    // Beberapa file sekaligus: yang pertama ke frame yang dituju, sisanya ke slot kosong berikutnya
+    for (const [i, a] of (await useAssets.getState().upload(files)).entries()) {
+      const all = page().objects, at0 = all.findIndex((o) => o.id === into?.id)
+      const empty = into && i ? [...all.slice(at0), ...all.slice(0, at0)].find((o): o is ImageObj => o.type === 'image' && o.isFrame && !o.originalSrc && !o.hidden) ?? null : into
+      insertImage({ src: `asset:${a.id}`, w: a.width, h: a.height, name: a.name }, at, empty)
+    }
   }
 
-  const cropApi = useRef<ReturnType<typeof useCrop> | null>(null)
   const one = picked.length === 1 ? picked[0] : null
   const anchors = locked ? [] : anchorsFor(picked)
   const splitObj = one?.type === 'image' && split != null && !crop ? one : null
+  const target = drop && cur.objects.find((o): o is ImageObj => o.id === drop.frame && o.type === 'image')
   const hovered = hover && !sel.includes(hover) ? cur.objects.find((o) => o.id === hover) : undefined
   const cursor = panning ? 'grabbing' : space ? 'grab' : drawing || pickRefFor ? 'crosshair' : hovered ? 'move' : undefined
 
   return (
     <div
       ref={host} className="stage" style={{ cursor }} data-testid="stage"
-      onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy' }}
+      onDragOver={onDragOver}
+      onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) ui().set({ drop: null }) }}
       onDrop={(e) => void onDrop(e)}
       onContextMenu={(e) => { e.preventDefault(); ui().set({ menu: { x: e.clientX, y: e.clientY } }) }}
     >
@@ -375,7 +422,7 @@ export function StageView() {
         onPointerMove={(k) => {
           if (k.evt.buttons || k.evt.pointerType === 'touch') return
           const p = screenToPage(...xy(local(k.evt)))
-          const id = topAt(p.x, p.y)?.id ?? null
+          const id = pickAt(p.x, p.y)?.id ?? null
           if (id !== hover) setHover(id)
         }}
         onPointerLeave={() => setHover(null)}
@@ -384,7 +431,12 @@ export function StageView() {
           <Group x={pan.x} y={pan.y} scaleX={zoom} scaleY={zoom} clipX={0} clipY={0} clipWidth={W} clipHeight={H}>
             {!cur.background && <Shape sceneFunc={(c) => checker(c._context as CanvasRenderingContext2D, W, H, 10 / zoom)} />}
             <Shape sceneFunc={(c) => drawBackground(c._context as CanvasRenderingContext2D, cur.background, W, H)} />
-            {cur.objects.map((o) => o.hidden || o.id === editingText || o.id === crop?.id ? null : <ObjectNode key={o.id} o={o} />)}
+            {cur.objects.map((o) => o.hidden || o.id === editingText || o.id === crop?.id ? null : (
+              <Fragment key={o.id}>
+                <ObjectNode o={o} dim={o.id === drop?.from} />
+                {drop?.frame === o.id && drop.image && o.type === 'image' && <DropGhost o={o} image={drop.image} />}
+              </Fragment>
+            ))}
             {stroke && (
               <Shape sceneFunc={(c) => {
                 const x = c._context as CanvasRenderingContext2D, k = STROKE[draw.tool]
@@ -400,6 +452,7 @@ export function StageView() {
             {hovered && !drawing && !crop && <Outline o={hovered} zoom={zoom} />}
             {picked.length > 1 && !crop && picked.map((o) => <Outline key={o.id} o={o} zoom={zoom} thin />)}
             {one && !crop && !editing && <Outline o={one} zoom={zoom} dash={one.locked} />}
+            {target && <FrameGlow o={target} zoom={zoom} />}
             {crop && <CropHost key={crop.id} o={crop} zoom={zoom} apiRef={cropApi} />}
             {splitObj && <SplitHandle o={splitObj} zoom={zoom} at={split!} />}
             {marquee && <Rect listening={false} {...{ x: marquee.x, y: marquee.y, width: marquee.w, height: marquee.h }} fill="rgba(161,161,170,0.18)" stroke="#A1A1AA" strokeWidth={1 / zoom} />}
@@ -479,6 +532,19 @@ function checker(ctx: CanvasRenderingContext2D, w: number, h: number, s: number)
 function Outline({ o, zoom, thin, dash }: { o: DesignObject; zoom: number; thin?: boolean; dash?: boolean }) {
   const p = { x: o.x, y: o.y, width: o.width, height: o.height, rotation: o.rotation, listening: false, dash: dash ? [6 / zoom, 4 / zoom] : undefined }
   return <><Rect {...p} stroke="#0A0A0A" opacity={0.55} strokeWidth={(thin ? 2 : 3.25) / zoom} /><Rect {...p} stroke="#FFFFFF" strokeWidth={(thin ? 0.75 : 1.25) / zoom} /></>
+}
+
+/** Tepi frame tujuan menyala mengikuti bentuknya. */
+function FrameGlow({ o, zoom }: { o: ImageObj; zoom: number }) {
+  return (
+    <Shape listening={false} x={o.x} y={o.y} rotation={o.rotation} sceneFunc={(c) => {
+      const x = c._context as CanvasRenderingContext2D
+      tracePath(x, o.mask === 'none' || o.mask === 'polaroid' ? 'rect' : o.mask, o.width, o.height, o.cornerRadius)
+      x.lineJoin = 'round'
+      x.strokeStyle = '#0A0A0A'; x.lineWidth = 7 / zoom; x.globalAlpha = 0.45; x.stroke()
+      x.globalAlpha = 1; x.shadowColor = '#FFFFFF'; x.shadowBlur = 22; x.strokeStyle = '#FFFFFF'; x.lineWidth = 4 / zoom; x.stroke()
+    }} />
+  )
 }
 
 function CropHost({ o, zoom, apiRef }: { o: ImageObj; zoom: number; apiRef: React.RefObject<ReturnType<typeof useCrop> | null> }) {

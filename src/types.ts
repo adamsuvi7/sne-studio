@@ -46,7 +46,7 @@ export interface TextObj extends Base {
   curve: number
 }
 
-export const SHAPES = ['rect', 'ellipse', 'triangle', 'diamond', 'pentagon', 'hexagon', 'star', 'burst', 'heart', 'arch', 'bubble', 'arrow', 'plus', 'blob'] as const
+export const SHAPES = ['rect', 'ellipse', 'triangle', 'diamond', 'pentagon', 'hexagon', 'star', 'burst', 'heart', 'arch', 'bubble', 'chatL', 'chatR', 'arrow', 'plus', 'blob'] as const
 export type ShapeKind = (typeof SHAPES)[number]
 
 export interface ShapeObj extends Base {
@@ -56,6 +56,8 @@ export interface ShapeObj extends Base {
   stroke: string
   strokeWidth: number
   cornerRadius: number
+  /** Efek kaca: buramkan semua yang ada di belakang bentuk, dalam px halaman */
+  blur?: number
 }
 
 export interface LineObj extends Base {
@@ -101,6 +103,8 @@ export interface ImageObj extends Base {
   flipY: boolean
   mask: Mask
   isFrame: boolean
+  /** Nomor slot pada frame kosong; `dark` = placeholder gelap untuk template berteks terang, `at` = letak ikonnya (pecahan) bila tengahnya tertutup elemen lain */
+  slot?: { n: number; dark?: boolean; at?: [number, number] }
   cornerRadius: number
   stroke: string
   strokeWidth: number
