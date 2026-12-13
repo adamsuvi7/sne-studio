@@ -23,6 +23,8 @@ export const makeImage = (src: string | null, natW: number, natH: number, p: Par
 export const makeFrame = (mask: Mask, width: number, height: number, p: Partial<ImageObj> = {}): ImageObj =>
   makeImage(null, 1, 1, { name: 'Frame', width, height, mask, isFrame: true, ...p })
 
+export const slotLabel = (n: number) => `Slot Foto ${String(n).padStart(2, '0')}`
+
 export function makeDraw(pts: number[], stroke: string, strokeWidth: number, opacity: number, name: string): DrawObj {
   const xs = pts.filter((_, i) => i % 2 === 0), ys = pts.filter((_, i) => i % 2 === 1)
   const x = Math.min(...xs), y = Math.min(...ys)

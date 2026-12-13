@@ -17,6 +17,8 @@ interface UIState {
   drawing: boolean
   draw: { tool: DrawTool; color: string; size: number; smooth: number }
   editingText: string | null
+  /** Foto yang sedang diseret berada di atas frame ini. `image` kosong = file dari komputer, isinya belum bisa dibaca. */
+  drop: { frame: string; image: { src: string; w: number; h: number } | null; from?: string } | null
   cropping: string | null
   /** Tahan Compare: foto terpilih tampil tanpa grading */
   comparing: boolean
@@ -45,7 +47,7 @@ export const useUI = create<UIState>((set) => ({
   theme: (typeof document !== 'undefined' && (document.documentElement.dataset.theme as 'dark' | 'light')) || 'dark',
   zoom: 1, pan: { x: 0, y: 0 }, fitMode: true, viewport: { w: 800, h: 600 },
   drawing: false, draw: { tool: 'pen', color: '#0A0A0A', size: 8, smooth: 50 },
-  editingText: null, cropping: null, comparing: false, split: null, pickRefFor: null, lastReference: null,
+  editingText: null, drop: null, cropping: null, comparing: false, split: null, pickRefFor: null, lastReference: null,
   styleClip: null, clip: null, menu: null, modal: null, busy: null, rulers: null, safe: null, toast: null,
   set: (p) => set(p),
   notify: (text, error) => set((s) => ({ toast: { text, error, n: (s.toast?.n ?? 0) + 1 } })),

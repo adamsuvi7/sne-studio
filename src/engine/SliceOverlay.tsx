@@ -45,7 +45,7 @@ export function SliceChrome({ w, h, slideW, zoom, pan }: { w: number; h: number;
   return (
     <>
       {Array.from({ length: n }, (_, i) => (
-        <button key={i} type="button" className="slide-badge" title={`Dekatkan slide ${i + 1}`} style={{ left: pan.x + (i + 0.5) * slideW * zoom, top: pan.y - 8 }} onClick={() => showSlide(i)}>Slide {i + 1}</button>
+        <button key={i} type="button" className="slide-badge" title={`Dekatkan slide ${i + 1}`} style={{ left: pan.x + (i + 0.5) * slideW * zoom, top: pan.y - 8 }} onClick={() => showSlide(i)}>{slideW * zoom < 64 ? i + 1 : `Slide ${i + 1}`}</button>
       ))}
       {n < MAX_SLIDES && (
         <button type="button" className="slide-add" aria-label="Tambah slide bersambung" title="Tambah slide bersambung" style={{ left: pan.x + w * zoom + 10, top: pan.y + (h * zoom) / 2 }} onClick={() => setSlides(n + 1)}>

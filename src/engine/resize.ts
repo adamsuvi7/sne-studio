@@ -9,6 +9,7 @@ export function scaleObject(o: DesignObject, k: number): DesignObject {
   if (n.shadow) n.shadow = { ...n.shadow, blur: n.shadow.blur * k, x: n.shadow.x * k, y: n.shadow.y * k }
   if (n.type === 'text') { n.fontSize *= k; n.letterSpacing *= k }
   if (n.type === 'shape' || n.type === 'image') { n.cornerRadius *= k; n.strokeWidth *= k }
+  if (n.type === 'shape' && n.blur) n.blur *= k
   if (n.type === 'line') n.strokeWidth *= k // tebal goresan bebas & ikon mengikuti ukuran kotaknya
   return n
 }

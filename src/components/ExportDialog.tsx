@@ -3,6 +3,7 @@ import { Download, LoaderCircle, Send } from 'lucide-react'
 import { buildPdf } from '../export/pdf'
 import { byPage, framesOf, type Frame } from '../export/frames'
 import { renderRegions } from '../export/render'
+import { zipFiles, type Files } from '../export/slices'
 import { canvaReady, sendToCanva } from '../engines/canvaExport/canvaConnectService'
 import { frameOf, sizeOf, slideCount } from '../engine/size'
 import { dpiFor } from '../templates/sizes'
@@ -15,7 +16,6 @@ import { Modal, Segment, Slider, Toggle } from './ui'
 
 const close = () => useUI.getState().set({ modal: null })
 type Format = 'png' | 'jpg' | 'pdf' | 'canva' | 'json'
-type Files = [name: string, blob: Blob][]
 
 export function ExportDialog() {
   const doc = useDoc((s) => s.doc)!
@@ -58,9 +58,7 @@ export function ExportDialog() {
   const save = async (files: Files) => {
     if (files.length === 1) return download(files[0][1], name + files[0][0].slice(files[0][0].lastIndexOf('.')))
     setBusy('Menyusun ZIP')
-    const zip = new (await import('jszip')).default()
-    for (const [f, b] of files) zip.file(f, b)
-    download(await zip.generateAsync({ type: 'blob' }), `${name}.zip`) // isinya sudah terkompresi
+    download(await zipFiles(files), `${name}.zip`)
   }
   /** Satu PPTX per ukuran, karena satu file hanya mengenal satu ukuran slide. */
   const decks = async (): Promise<Files> => {

@@ -4,7 +4,7 @@ import { useUI } from '../stores/uiStore'
 import { clamp } from '../lib/util'
 
 const MARGIN = 56
-export const MIN_ZOOM = 0.05, MAX_ZOOM = 8
+export const MIN_ZOOM = 0.02, MAX_ZOOM = 8
 
 export function fitView() {
   const doc = useDoc.getState().doc, { viewport: v, set, pageId } = useUI.getState()

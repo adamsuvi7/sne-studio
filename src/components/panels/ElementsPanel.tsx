@@ -7,10 +7,12 @@ import { SHAPES, type DesignObject, type LineObj, type Mask, type ShapeKind } fr
 import { makeFrame, makeIcon, makeLine, makeShape } from '../../engine/factory'
 import { tracePath } from '../../engine/paths'
 import { drawObject } from '../../engine/draw'
-import { DND, type DragPayload } from '../../engine/StageView'
+import { startDnd } from '../../engine/StageView'
 import { addObjects } from '../../stores/actions'
 import { findPage, useDoc } from '../../stores/documentStore'
 import { useUI } from '../../stores/uiStore'
+import { boxOf, unionBox } from '../../engine/geometry'
+import { BLUE, calendar, chatBubble, cup, dashedArrow, loopArrow, markerOval, markerUnderline, noInternet, pin, RED, runner, smiley, WHITE, YELLOW } from '../../templates/stickers'
 import { frameOf, sizeOf } from '../../engine/size'
 import { uid } from '../../lib/util'
 
@@ -22,7 +24,7 @@ const ICONS: [string, LucideIcon][] = Object.entries({
 })
 const SHAPE_NAMES: Record<ShapeKind, string> = {
   rect: 'Persegi', ellipse: 'Lingkaran', triangle: 'Segitiga', diamond: 'Belah ketupat', pentagon: 'Segi lima', hexagon: 'Segi enam', star: 'Bintang', burst: 'Stempel',
-  heart: 'Hati', arch: 'Lengkung', bubble: 'Balon percakapan', arrow: 'Panah blok', plus: 'Plus', blob: 'Organik',
+  heart: 'Hati', arch: 'Lengkung', bubble: 'Balon percakapan', chatL: 'Chat masuk', chatR: 'Chat keluar', arrow: 'Panah blok', plus: 'Plus', blob: 'Organik',
 }
 
 /** Ubah isi <svg> ikon menjadi satu path, supaya warna dan tebalnya bisa diubah di canvas. */
@@ -53,11 +55,7 @@ function DragTile({ make, label, children }: { make: (el: HTMLElement) => Design
     <button
       type="button" className="tile" title={label} aria-label={label} draggable
       onClick={(e) => addObjects(make(e.currentTarget))}
-      onDragStart={(e) => {
-        const p: DragPayload = { kind: 'objects', objects: make(e.currentTarget) }
-        e.dataTransfer.setData(DND, JSON.stringify(p))
-        e.dataTransfer.effectAllowed = 'copy'
-      }}
+      onDragStart={(e) => startDnd(e, { kind: 'objects', objects: make(e.currentTarget) })}
     >{children}</button>
   )
 }
@@ -87,6 +85,26 @@ const FRAMES: [string, Mask, number, number][] = [
   ['lingkaran', 'ellipse', 1, 1], ['membulat', 'rounded', 1, 1], ['lengkung', 'arch', 0.75, 1], ['polaroid', 'polaroid', 0.84, 1],
   ['hati', 'heart', 1, 0.92], ['segi enam', 'hexagon', 1, 0.87], ['bintang', 'star', 1, 1], ['persegi', 'none', 1, 1],
 ]
+const INK = '#A1A1AA'
+/** Stiker seukuran u; warnanya putih seperti di template, kecuali yang memang berwarna. */
+const STICKERS: [string, (u: number) => DesignObject[]][] = [
+  ['Gelembung chat putih', (u) => chatBubble('Tulis pesan', 0, 0, u * 1.5, u * 0.16, 'L', WHITE, '#0A0A0A')], ['Gelembung chat biru', (u) => chatBubble('Tulis balasan', 0, 0, u * 1.5, u * 0.16, 'R', BLUE, WHITE)],
+  ['Kalender kaca', (u) => { const d = new Date(); return calendar(0, 0, u * 1.5, d.getFullYear(), d.getMonth(), d.getDate()) }], ['Dino No Internet', (u) => noInternet(0, 0, u * 0.8)],
+  ['Oval sorotan', (u) => [markerOval(0, 0, u * 1.4, u * 0.6, YELLOW, u * 0.035)]], ['Garis bawah coretan', (u) => [markerUnderline(0, 0, u * 1.4, RED, u * 0.035)]],
+  ['Panah putus-putus', (u) => [dashedArrow(0, 0, u)]], ['Panah melingkar', (u) => [loopArrow(0, 0, u)]], ['Figur berlari', (u) => [runner(0, 0, u)]], ['Wajah tersenyum', (u) => [smiley(0, 0, u * 0.8)]], ['Sketsa cangkir', (u) => [cup(0, 0, u)]], ['Pin lokasi', (u) => [pin(0, 0, u * 0.5)]],
+]
+/** Pratinjau ubin: muat di 44 px, dan doodle putih dibuat abu supaya terlihat di tema terang. */
+function drawFit(c: CanvasRenderingContext2D, objs: DesignObject[]) {
+  const b = unionBox(objs.map(boxOf)), k = 44 / Math.max(b.w, b.h)
+  c.translate(22 - (b.w * k) / 2, 22 - (b.h * k) / 2)
+  c.scale(k, k)
+  for (const o of objs) {
+    c.save()
+    c.translate(o.x - b.x, o.y - b.y)
+    drawObject(c, o.type === 'icon' && o.color === WHITE ? { ...o, color: INK, strokeWidth: o.strokeWidth * 1.4 } : o, null)
+    c.restore()
+  }
+}
 type Cell = [number, number, number, number] // x, y, w, h sebagai pecahan halaman
 const T = 1 / 3
 const GRIDS: [string, Cell[]][] = [
@@ -118,7 +136,10 @@ export function ElementsPanel() {
           </DragTile>
         ))}
       </div></section>
-      <section><h4>Frame foto</h4><p className="muted">Seret foto dari Unggahan ke dalamnya.</p><div className="grid4">
+      <section><h4>Doodle dan stiker</h4><div className="grid4">
+        {STICKERS.map(([n, make]) => <DragTile key={n} label={n} make={() => make(u)}><Preview draw={(c) => drawFit(c, make(100))} /></DragTile>)}
+      </div></section>
+      <section><h4>Frame foto</h4><p className="muted">Seret foto ke dalamnya. Klik ganda untuk menggeser isinya.</p><div className="grid4">
         {FRAMES.map(([n, m, w, h]) => (
           <DragTile key={n} label={`Frame ${n}`} make={() => [makeFrame(m, u * 1.4 * w, u * 1.4 * h, { name: `Frame ${n}` })]}>
             <Preview draw={(c) => { c.translate(22 - 22 * w, 22 - 22 * h); drawObject(c, makeFrame(m, 44 * w, 44 * h), null) }} />

@@ -2,7 +2,7 @@ export const FONT_GROUPS: Record<string, string[]> = {
   Sans: ['Inter', 'Plus Jakarta Sans', 'Poppins', 'Montserrat', 'DM Sans', 'Manrope', 'Outfit', 'Sora', 'Space Grotesk', 'Work Sans', 'Raleway', 'Lato', 'Open Sans', 'Roboto', 'Nunito', 'Rubik', 'Urbanist', 'Lexend', 'Figtree', 'Archivo', 'Syne', 'Josefin Sans', 'Quicksand', 'Barlow', 'Karla'],
   Serif: ['Playfair Display', 'Cormorant Garamond', 'DM Serif Display', 'Lora', 'Merriweather', 'EB Garamond', 'Libre Baskerville', 'Fraunces', 'Bodoni Moda', 'Cinzel', 'Marcellus', 'Instrument Serif', 'Prata', 'Crimson Text', 'Spectral', 'Italiana'],
   Display: ['Anton', 'Bebas Neue', 'Oswald', 'Archivo Black', 'Abril Fatface', 'Alfa Slab One', 'Unbounded', 'Righteous', 'Monoton', 'Bungee', 'Staatliches', 'Big Shoulders Display', 'Teko', 'Fjalla One', 'Carter One', 'Luckiest Guy', 'Bangers', 'Limelight', 'Rubik Mono One', 'Titan One'],
-  Script: ['Great Vibes', 'Dancing Script', 'Pacifico', 'Allura', 'Sacramento', 'Caveat', 'Satisfy', 'Parisienne', 'Kaushan Script', 'Lobster', 'Permanent Marker', 'Shadows Into Light', 'Homemade Apple', 'Yellowtail', 'Pinyon Script'],
+  Script: ['Great Vibes', 'Dancing Script', 'Pacifico', 'Allura', 'Sacramento', 'Caveat', 'Caveat Brush', 'Shantell Sans', 'Satisfy', 'Parisienne', 'Kaushan Script', 'Lobster', 'Permanent Marker', 'Shadows Into Light', 'Homemade Apple', 'Yellowtail', 'Pinyon Script'],
   Mono: ['Space Mono', 'JetBrains Mono', 'IBM Plex Mono', 'DM Mono', 'Courier Prime'],
 }
 export const ALL_FONTS = Object.values(FONT_GROUPS).flat()

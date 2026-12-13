@@ -9,7 +9,7 @@ import { SIZES } from '../../templates/sizes'
 import { clonePage, makeText } from '../../engine/factory'
 import { frameOf, sizeOf, slideCount } from '../../engine/size'
 import { naturalWidth } from '../../engine/textLayout'
-import { DND, type DragPayload } from '../../engine/StageView'
+import { startDnd } from '../../engine/StageView'
 import { srcUrl } from '../../lib/images'
 import { cssFamily, ensureFont } from '../../lib/fonts'
 import { uid } from '../../lib/util'
@@ -129,7 +129,7 @@ function AssetGrid({ list }: { list: AssetRecord[] }) {
           <div key={a.id} className="preset">
             <button
               type="button" className="tile photo" title={a.name} draggable onClick={() => insertImage(image)}
-              onDragStart={(e) => { const p: DragPayload = { kind: 'image', image }; e.dataTransfer.setData(DND, JSON.stringify(p)); e.dataTransfer.effectAllowed = 'copy' }}
+              onDragStart={(e) => startDnd(e, { kind: 'image', image })}
             ><img src={srcUrl(image.src)} alt={a.name} draggable={false} loading="lazy" style={{ aspectRatio: `${a.width} / ${a.height}` }} /></button>
             <button type="button" className="del" aria-label={`Hapus ${a.name}`} onClick={() => void remove(a)}><Trash2 size={12} /></button>
           </div>

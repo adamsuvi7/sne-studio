@@ -14,10 +14,11 @@ Buka http://localhost:5173.
 ## Fitur
 
 - Kanvas multi-halaman: snapping, penggaris, area aman, grup, crop, frame, gambar bebas, undo/redo.
-- Seamless Carousel: satu kanvas panjang 2-20 slide, pratinjau geser di bingkai ponsel, dan potongan otomatis saat export.
+- Seamless Carousel: satu kanvas panjang 2-20 slide, pratinjau geser di bingkai ponsel, dan potongan otomatis saat export. Tombol Auto-Slice Export ZIP menyimpan semua slide sebagai PNG dalam satu klik.
+- Smart Frame: seret foto ke bingkai dan langsung terpasang; klik ganda untuk menggeser isinya, klik kanan untuk Detach Image.
 - CopyCat Grade: samakan warna foto dengan referensi atau mood, slider lengkap, film stock, grain, halation, bloom, export `.cube`. Berjalan di GPU perangkat sendiri.
 - Automate: Auto-Mood, Text Behind Subject, Smart Cascade Resize, Batch Auto-Fill dari CSV, dan Rapikan instan.
-- 14 template awal, template sendiri, dan Brand Kit.
+- 15 template awal (termasuk Editorial Story Carousel 13 slide 3:4), stiker dan doodle, template sendiri, dan Brand Kit.
 - Export PNG, JPG, ZIP per slide, PDF vektor, PPTX yang bisa disunting di Canva, dan file proyek `.cravto.json`.
 - Cravto Video di `/video` dan studio Story versi lama di `/classic`.
 

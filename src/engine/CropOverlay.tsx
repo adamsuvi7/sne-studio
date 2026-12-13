@@ -8,6 +8,7 @@ import { useUI } from '../stores/uiStore'
 import { coverCrop } from './crop'
 import { photoWindow } from './draw'
 import { toPage, type Box } from './geometry'
+import { tracePath } from './paths'
 import { useGraded } from './useObjectImage'
 
 // Semua koordinat di sini lokal terhadap objek (sebelum rotasi), dalam satuan halaman.
@@ -49,7 +50,8 @@ export function CropOverlay({ o, crop, zoom }: { o: ImageObj; crop: ReturnType<t
   const picture = (opacity: number) => photo && (
     <KImage image={photo} listening={false} opacity={opacity} x={o.flipX ? img.x + img.w : img.x} y={o.flipY ? img.y + img.h : img.y} width={img.w} height={img.h} scaleX={o.flipX ? -1 : 1} scaleY={o.flipY ? -1 : 1} />
   )
-  const handles = o.mask === 'polaroid' ? [] : [[0, 0], [0.5, 0], [1, 0], [0, 0.5], [1, 0.5], [0, 1], [0.5, 1], [1, 1]]
+  // Frame tidak punya pegangan: di sini hanya fotonya yang bergerak, ukuran bingkainya tetap
+  const handles = o.isFrame || o.mask === 'polaroid' ? [] : [[0, 0], [0.5, 0], [1, 0], [0, 0.5], [1, 0.5], [0, 1], [0.5, 1], [1, 1]]
   const moveHandle = (hx: number, hy: number) => (e: Konva.KonvaEventObject<DragEvent>) => {
     const n = e.target, m = 16
     let { x, y, w, h } = f
@@ -64,9 +66,13 @@ export function CropOverlay({ o, crop, zoom }: { o: ImageObj; crop: ReturnType<t
   return (
     <Group x={o.x} y={o.y} rotation={o.rotation}>
       {picture(0.35)}
-      <Group clipX={f.x} clipY={f.y} clipWidth={f.w} clipHeight={f.h}>{picture(1)}</Group>
+      {o.isFrame && o.mask !== 'polaroid'
+        ? <Group clipFunc={(c) => tracePath((c as unknown as { _context: CanvasRenderingContext2D })._context, o.mask === 'none' ? 'rect' : o.mask, o.width, o.height, o.cornerRadius)}>{picture(1)}</Group>
+        : <Group clipX={f.x} clipY={f.y} clipWidth={f.w} clipHeight={f.h}>{picture(1)}</Group>}
       <Rect
         x={img.x} y={img.y} width={img.w} height={img.h} fill="transparent" draggable
+        // Klik (bukan seret) di luar bingkai = selesai
+        onClick={(e) => { const p = e.target.getRelativePointerPosition(); if (p && (p.x < f.x - img.x || p.y < f.y - img.y || p.x > f.x - img.x + f.w || p.y > f.y - img.y + f.h)) crop.commit() }}
         onDragMove={(e) => { const next = cover({ ...img, x: e.target.x(), y: e.target.y() }, f); e.target.position(next); setS({ frame: f, img: next }) }}
       />
       <Rect listening={false} x={f.x} y={f.y} width={f.w} height={f.h} stroke="#0A0A0A" strokeWidth={3 / zoom} opacity={0.5} />

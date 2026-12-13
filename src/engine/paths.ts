@@ -60,6 +60,18 @@ export function tracePath(ctx: Ctx, kind: ShapeKind | Mask, w: number, h: number
       ctx.roundRect(0, 0, w, bh, q)
       ctx.moveTo(w * 0.2, bh - 1); ctx.lineTo(w * 0.2, h); ctx.lineTo(w * 0.42, bh - 1); ctx.closePath(); break
     }
+    // Gelembung chat: ekor kecil di sudut bawah. Satu kontur utuh, karena PPTX melubangi jalur yang bertumpuk.
+    case 'chatL': case 'chatR': {
+      const t = Math.min(w, h) * 0.1, q = Math.min(r || h * 0.4, (w - t) / 2, h / 2), c = q * 0.448
+      const X = (x: number) => (kind === 'chatL' ? x : w - x)
+      ctx.moveTo(X(t + q), 0)
+      ctx.lineTo(X(w - q), 0); ctx.bezierCurveTo(X(w - c), 0, X(w), c, X(w), q)
+      ctx.lineTo(X(w), h - q); ctx.bezierCurveTo(X(w), h - c, X(w - c), h, X(w - q), h)
+      ctx.lineTo(X(t + q), h); ctx.quadraticCurveTo(X(t + q * 0.65), h, X(t + q * 0.42), h - q * 0.14)
+      ctx.quadraticCurveTo(X(t + q * 0.15), h, X(0), h); ctx.quadraticCurveTo(X(t), h - q * 0.25, X(t), h - q)
+      ctx.lineTo(X(t), q); ctx.bezierCurveTo(X(t), c, X(t + c), 0, X(t + q), 0)
+      ctx.closePath(); break
+    }
     case 'blob':
       ctx.moveTo(w * 0.5, 0.02 * h)
       B(0.78, -0.04, 1.02, 0.2, 0.98, 0.48); B(0.95, 0.74, 0.86, 0.98, 0.56, 0.98)

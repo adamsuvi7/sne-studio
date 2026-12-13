@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { autoMap, fillPages, parseCsv, slotsOf } from './automate/batch'
 import { harmonize } from './automate/harmonize'
 import { restyle, STYLES, VARIANTS } from './automate/mood'
-import { makeDoc, makeImage, makePage, makeShape, makeText } from './engine/factory'
+import { fillImage } from './engine/crop'
+import { makeDoc, makeFrame, makeImage, makePage, makeShape, makeText } from './engine/factory'
+import { frameNear, isBackdrop } from './engine/frames'
 import { syncFollowers } from './engine/follow'
 import { resizePage } from './engine/resize'
 import { snapMove } from './engine/snapping'
@@ -11,6 +13,10 @@ import { finishSlide, place } from './engines/canvaExport/pptx'
 import { byPage, framesOf } from './export/frames'
 import { parseProject } from './export/project'
 import { contrast } from './lib/contrast'
+import { detachImage, duplicateSelected, splitFrame } from './stores/actions'
+import { useDoc } from './stores/documentStore'
+import { useUI } from './stores/uiStore'
+import { editorialPage } from './templates/editorial'
 import type { AssetRecord, ImageObj, TextObj } from './types'
 
 const pano = (n = 3) => makePage({ width: 1080 * n, height: 1350, slideW: 1080 })
@@ -130,5 +136,61 @@ describe('ekspor Canva', () => {
   })
   it('warna beralfa', () => {
     expect(splitColor('#aabbcc80')).toEqual({ hex: 'AABBCC', alpha: 128 / 255 })
+  })
+})
+
+describe('smart frame', () => {
+  const open = (...objects: ImageObj[]) => {
+    const page = makePage({ width: 3240, height: 1440, slideW: 1080, objects })
+    useDoc.getState().open(makeDoc('a', 1080, 1440, [page]))
+    useUI.getState().set({ pageId: page.id, sel: [objects[0].id] })
+    return () => useDoc.getState().doc!.pages[0].objects as ImageObj[]
+  }
+  it('bidikan: di dalam bingkai, hampir masuk, dan kartu di atas latar', () => {
+    const back = makeFrame('none', 1080, 1440, { x: 0, y: 0, locked: true }), card = makeFrame('none', 300, 300, { x: 400, y: 400 })
+    const objs = [back, card], at = (x: number, y: number) => frameNear(objs, x, y, 20)?.id
+    expect(at(500, 500)).toBe(card.id)
+    expect(at(385, 500)).toBe(card.id) // meleset 15 px dari kartu, masih di atas latar
+    expect(at(370, 500)).toBe(back.id)
+    expect(at(1095, 500)).toBe(back.id)
+    expect(at(1200, 500)).toBeUndefined()
+    expect(frameNear([card, back], 500, 500, 20)?.id).toBe(back.id) // yang tertutup tidak menang
+    expect(isBackdrop(back, { width: 3240, height: 1440, slideW: 1080 })).toBe(true)
+    expect(isBackdrop(card, { width: 3240, height: 1440, slideW: 1080 })).toBe(false)
+  })
+  it('foto masuk tanpa gepeng: rasio potongan sama dengan rasio bingkai', () => {
+    for (const [w, h] of [[660, 400], [560, 560], [2700, 1440]]) {
+      const f = fillImage(makeFrame('none', w, h), 'asset:x', 3000, 4000)
+      expect((f.crop!.w * 3000) / (f.crop!.h * 4000)).toBeCloseTo(w / h, 5)
+    }
+  })
+  it('Detach: bingkai kosong di tempat yang sama, foto kembali utuh di tengahnya', () => {
+    const f = makeFrame('none', 400, 400, { x: 100, y: 200, slot: { n: 3 } }), objs = open({ ...f, ...fillImage(f, 'asset:x', 2000, 1000) })
+    detachImage()
+    const [frame, photo] = objs()
+    expect(frame).toMatchObject({ x: 100, y: 200, width: 400, height: 400, originalSrc: null, name: 'Slot Foto 03' })
+    expect(photo).toMatchObject({ isFrame: false, originalSrc: 'asset:x', crop: { x: 0, y: 0, w: 1, h: 1 } })
+    expect(photo.width / photo.height).toBeCloseTo(2)
+    expect([photo.x + photo.width / 2, photo.y + photo.height / 2]).toEqual([300, 400])
+  })
+  it('bingkai panorama dipecah tepat di batas slide, nomor slot tetap unik', () => {
+    const objs = open(makeFrame('none', 2700, 1440, { x: 540, y: 0, slot: { n: 1 } }))
+    splitFrame()
+    expect(objs().map((o) => [o.x, o.width, o.slot!.n])).toEqual([[540, 540, 1], [1080, 1080, 2], [2160, 1080, 3]])
+    useUI.getState().set({ sel: [objs()[0].id] })
+    duplicateSelected()
+    expect(objs()[3].slot!.n).toBe(4)
+  })
+  it('template 13 slide: ukuran, slot kosong berurutan, dan latar tanpa celah', () => {
+    const p = editorialPage(), frames = p.objects.filter((o): o is ImageObj => o.type === 'image' && o.isFrame), slots = frames.filter((o) => !o.originalSrc)
+    expect([p.width, p.height, p.slideW]).toEqual([14040, 1440, 1080])
+    expect(slots.map((o) => o.slot!.n)).toEqual(slots.map((_, i) => i + 1))
+    const full = slots.filter((o) => o.y === 0 && o.height >= 720).sort((a, b) => a.x - b.x)
+    let end = 0
+    for (const f of full) { expect(f.x).toBe(end); end = f.x + f.width }
+    expect(end).toBe(14040)
+    const doc = makeDoc('a', 1080, 1440, [p])
+    expect(framesOf(doc, [p], { split: true }).map((f) => f.name)).toEqual(Array.from({ length: 13 }, (_, i) => `slide-${String(i + 1).padStart(2, '0')}`))
+    expect(p.objects.every((o) => o.x >= 0 && o.y >= 0 && (o.rotation ? true : o.x + o.width <= 14040 && o.y + o.height <= 1440))).toBe(true)
   })
 })

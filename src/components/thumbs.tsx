@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Crop, DesignDoc, Page, TemplateDef } from '../types'
 import type { GradeParams } from '../engines/colorGrading/types'
 import { gradeImage } from '../engines/colorGrading/gradeClient'
@@ -22,17 +22,19 @@ const cache = new Map<string, string>()
 let queue: Promise<unknown> = Promise.resolve()
 export function TemplateThumb({ t }: { t: TemplateDef }) {
   const [url, setUrl] = useState(cache.get(t.id) ?? '')
+  // Panorama panjang hanya memperlihatkan tiga slide pertama; seluruhnya akan setipis garis
+  const p = t.pages[0], cover = useMemo(() => (p.slideW && p.width! > p.slideW * 5 ? { ...p, width: p.slideW * 3 } : p), [p])
   useEffect(() => {
     let live = true
     // Antre satu per satu supaya membuka panel tidak membekukan editor
     queue = queue.then(async () => {
       if (!live) return
-      if (!cache.has(t.id)) cache.set(t.id, await thumbnail(t, t.pages[0], 420))
+      if (!cache.has(t.id)) cache.set(t.id, await thumbnail(t, cover, 420))
       if (live) setUrl(cache.get(t.id)!)
     }).catch(() => {})
     return () => { live = false }
-  }, [t])
-  const { width, height } = sizeOf(t, t.pages[0])
+  }, [t, cover])
+  const { width, height } = sizeOf(t, cover)
   return <span className="thumb" style={{ aspectRatio: `${width} / ${height}` }}>{url && <img src={url} alt="" draggable={false} />}</span>
 }
 

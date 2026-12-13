@@ -1,4 +1,6 @@
-import type { DesignObject, DrawObj, Fill, IconObj, ImageObj, LineObj, Page, TextObj } from '../types'
+import type { DesignObject, DrawObj, Fill, IconObj, ImageObj, LineObj, Page, ShapeObj, TextObj } from '../types'
+import { cssFamily } from '../lib/fonts'
+import { slotLabel } from './factory'
 import { tracePath } from './paths'
 import { curveGeometry, layoutText, setFont } from './textLayout'
 
@@ -31,6 +33,7 @@ export function drawObject(ctx: Ctx, o: DesignObject, img: Drawable | null, plac
   if (o.shadow && o.type !== 'image') setShadow(ctx, o.shadow.color, o.shadow.blur, o.shadow.x, o.shadow.y)
   switch (o.type) {
     case 'shape': {
+      if (o.blur) blurBehind(ctx, o)
       tracePath(ctx, o.shape, o.width, o.height, o.cornerRadius)
       ctx.fillStyle = makeFill(ctx, o.fill, o.width, o.height)
       ctx.fill()
@@ -43,6 +46,30 @@ export function drawObject(ctx: Ctx, o: DesignObject, img: Drawable | null, plac
     case 'text': (o.effect === 'hollow' ? drawHollow : drawText)(ctx, o); break
     case 'image': drawImageObj(ctx, o, img, placeholders); break
   }
+  ctx.restore()
+}
+
+/**
+ * Efek kaca: salin yang sudah tergambar di kanvas ini, lalu gambar ulang dalam keadaan buram di dalam bentuknya.
+ * shortcut: browser tanpa ctx.filter (Safari) hanya melihat warna kacanya, ganti dengan blur sendiri bila perlu sama persis.
+ */
+function blurBehind(ctx: Ctx, o: ShapeObj) {
+  if (!('filter' in ctx)) return
+  const m = ctx.getTransform(), r = o.blur! * scaleOf(ctx), pad = Math.ceil(r * 3), { width: W, height: H } = ctx.canvas
+  const xs = [0, m.a * o.width, m.c * o.height, m.a * o.width + m.c * o.height], ys = [0, m.b * o.width, m.d * o.height, m.b * o.width + m.d * o.height]
+  const x0 = Math.max(0, Math.floor(m.e + Math.min(...xs)) - pad), x1 = Math.min(W, Math.ceil(m.e + Math.max(...xs)) + pad)
+  const y0 = Math.max(0, Math.floor(m.f + Math.min(...ys)) - pad), y1 = Math.min(H, Math.ceil(m.f + Math.max(...ys)) + pad)
+  if (x1 <= x0 || y1 <= y0) return
+  const c = document.createElement('canvas')
+  c.width = x1 - x0; c.height = y1 - y0
+  c.getContext('2d')!.drawImage(ctx.canvas, -x0, -y0)
+  ctx.save()
+  noShadow(ctx)
+  tracePath(ctx, o.shape, o.width, o.height, o.cornerRadius)
+  ctx.clip()
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  ctx.filter = `blur(${r}px)`
+  ctx.drawImage(c, x0, y0)
   ctx.restore()
 }
 
@@ -214,21 +241,39 @@ function drawImageObj(ctx: Ctx, o: ImageObj, img: Drawable | null, placeholders:
   if (o.mask === 'polaroid') { ctx.beginPath(); ctx.rect(win.x, win.y, win.w, win.h); ctx.clip() }
   else if (masked) { outer(); ctx.clip() }
   if (img) cropped()
-  else if (placeholders) drawPlaceholder(ctx, win)
+  else if (placeholders) drawPlaceholder(ctx, win, o.slot)
   ctx.restore()
   if (o.strokeWidth) { outer(); ctx.strokeStyle = o.stroke; ctx.lineWidth = o.strokeWidth; ctx.lineJoin = 'round'; ctx.stroke() }
 }
 
-function drawPlaceholder(ctx: Ctx, r: { x: number; y: number; w: number; h: number }) {
-  ctx.fillStyle = '#D4D4D8'
+/** Frame kosong: arsiran tipis, ikon foto, dan nomor slot. Hanya di editor dan pratinjau kecil, tidak pernah ikut ekspor. */
+function drawPlaceholder(ctx: Ctx, r: { x: number; y: number; w: number; h: number }, slot: ImageObj['slot']) {
+  const odd = (slot?.n ?? 0) % 2, m = Math.min(r.w, r.h), [ax, ay] = slot?.at ?? [0.5, 0.5], cx = r.x + r.w * ax, cy = r.y + r.h * ay
+  const [bg, line, ink] = slot?.dark ? [odd ? '#36363C' : '#45454C', '#FFFFFF12', '#E4E4E7'] : [odd ? '#DEDEE2' : '#D2D2D7', '#0A0A0A0F', '#52525B']
+  ctx.save()
+  ctx.beginPath(); ctx.rect(r.x, r.y, r.w, r.h); ctx.clip()
+  ctx.fillStyle = bg
   ctx.fillRect(r.x, r.y, r.w, r.h)
-  const s = Math.min(r.w, r.h) * 0.5, cx = r.x + r.w / 2, cy = r.y + r.h / 2
-  ctx.fillStyle = '#A1A1AA'
+  ctx.strokeStyle = line
+  ctx.lineWidth = m * 0.012
   ctx.beginPath()
-  ctx.arc(cx + s * 0.22, cy - s * 0.2, s * 0.1, 0, Math.PI * 2)
-  ctx.moveTo(cx - s * 0.5, cy + s * 0.35); ctx.lineTo(cx - s * 0.12, cy - s * 0.15); ctx.lineTo(cx + s * 0.12, cy + s * 0.15)
-  ctx.lineTo(cx + s * 0.22, cy + s * 0.03); ctx.lineTo(cx + s * 0.5, cy + s * 0.35); ctx.closePath()
-  ctx.fill()
+  for (let d = 0; d < r.w + r.h; d += m * 0.07) { ctx.moveTo(r.x + d, r.y); ctx.lineTo(r.x + d - r.h, r.y + r.h) }
+  ctx.stroke()
+  const s = Math.min(m * 0.24, 150), fs = Math.min(m * 0.07, 38), y = cy - (slot ? fs * 0.9 : 0)
+  ctx.strokeStyle = ctx.fillStyle = ink
+  ctx.lineWidth = s * 0.045
+  ctx.lineCap = ctx.lineJoin = 'round'
+  ctx.beginPath()
+  ctx.roundRect(cx - s / 2, y - s * 0.39, s, s * 0.78, s * 0.1)
+  ctx.moveTo(cx - s * 0.12, y - s * 0.14); ctx.arc(cx - s * 0.21, y - s * 0.14, s * 0.09, 0, Math.PI * 2)
+  ctx.moveTo(cx - s * 0.5, y + s * 0.25); ctx.lineTo(cx - s * 0.2, y + s * 0.02); ctx.lineTo(cx, y + s * 0.2); ctx.lineTo(cx + s * 0.22, y - s * 0.06); ctx.lineTo(cx + s * 0.5, y + s * 0.2)
+  ctx.stroke()
+  if (slot) {
+    ctx.font = `500 ${fs}px ${cssFamily('Inter')}`
+    ctx.letterSpacing = '0px'; ctx.textAlign = 'center'; ctx.textBaseline = 'top'
+    ctx.fillText(slotLabel(slot.n), cx, y + s * 0.39 + fs * 0.6)
+  }
+  ctx.restore()
 }
 
 export function drawBackground(ctx: Ctx, bg: Fill | null, w: number, h: number) {

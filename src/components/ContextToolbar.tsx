@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  AlignCenter, AlignLeft, AlignRight, ArrowLeft, ArrowRight, Baseline, Blend, Bold, ChevronDown, ClipboardPaste, Copy, Crop as CropIcon, FlipHorizontal2, FlipVertical2, Group as GroupIcon,
+  AlignCenter, AlignLeft, AlignRight, ArrowLeft, ArrowRight, Baseline, Blend, Bold, ChevronDown, ClipboardPaste, Copy, Droplet, FileArchive, Crop as CropIcon, FlipHorizontal2, FlipVertical2, Group as GroupIcon,
   Italic, List, ListOrdered, Lock, Minus, Paintbrush, PaintBucket, Plus, Search, SquareRoundCorner, Strikethrough, SunMedium, Trash2, Underline, Ungroup, Unlock, SeparatorHorizontal, PenLine, PersonStanding, WandSparkles, Palette, Square,
 } from 'lucide-react'
 import type { DesignObject, Fill, ImageObj, ShapeObj, TextObj } from '../types'
@@ -9,7 +9,8 @@ import { copyStyle, duplicateSelected, groupSelected, pasteStyle, patchSelected,
 import { findPage, useDoc } from '../stores/documentStore'
 import { MAX_SLIDES, setSlides } from '../stores/actions'
 import { sizeOf, slideCount } from '../engine/size'
-import { toggleSubject } from '../automate/subject'
+import { subjectOf, toggleBehind, toggleSubject } from '../automate/subject'
+import { exportSlices } from '../export/slices'
 import { useUI, type Panel } from '../stores/uiStore'
 import { ColorButton, ColorEditor, FillButton, IconBtn, NumField, Popover, Slider, Toggle } from './ui'
 
@@ -67,8 +68,26 @@ function TextTools({ o }: { o: TextObj }) {
         <Slider label="Jarak baris" min={0.6} max={3} step={0.05} value={o.lineHeight} reset={1.2} onChange={(lineHeight) => patchSelected({ lineHeight }, 'lh')} />
       </Popover>
       <IconBtn label="Efek" text onClick={() => panel('effects')}><WandSparkles size={16} /></IconBtn>
+      <BehindButton o={o} />
     </>
   )
+}
+
+function BehindButton({ o }: { o: TextObj }) {
+  const doc = useDoc((s) => s.doc)!, { pageId, busy } = useUI()
+  const { behind } = subjectOf(findPage(doc, pageId).objects, o)
+  return <IconBtn label={behind ? 'Bawa ke depan subjek' : 'Taruh di belakang subjek'} active={behind} disabled={!!busy} onClick={() => void toggleBehind(o)}><PersonStanding size={16} /></IconBtn>
+}
+
+/** Satu klik: semua slide panorama menjadi PNG dalam ZIP. */
+async function autoSlice() {
+  const doc = useDoc.getState().doc!, { pageId, set, notify } = useUI.getState(), page = findPage(doc, pageId)
+  const empty = page.objects.filter((o) => o.type === 'image' && o.isFrame && !o.originalSrc && !o.hidden).length
+  set({ busy: 'Menyiapkan slide' })
+  try {
+    const n = await exportSlices(doc, page, (busy) => set({ busy }))
+    notify(`${n} slide tersimpan dalam ZIP${empty ? `, ${empty} slot foto masih kosong` : ''}`)
+  } catch (e) { notify(e instanceof Error ? e.message : 'Export gagal', true) } finally { set({ busy: null }) }
 }
 
 function StrokeTools({ o }: { o: ShapeObj | ImageObj }) {
@@ -98,7 +117,7 @@ function ImageTools({ o }: { o: ImageObj }) {
     <>
       <IconBtn label="CopyCat Grade" text onClick={() => panel('grade')} disabled={!o.originalSrc}><Palette size={16} /></IconBtn>
       <SubjectButton o={o} />
-      <IconBtn label="Crop" text disabled={!o.originalSrc || o.locked} onClick={() => useUI.getState().set({ cropping: o.id })}><CropIcon size={16} /></IconBtn>
+      <IconBtn label="Crop" text disabled={!o.originalSrc || (o.locked && !o.isFrame)} onClick={() => useUI.getState().set({ cropping: o.id })}><CropIcon size={16} /></IconBtn>
       <Popover label="Balik" trigger={<FlipHorizontal2 size={16} />} width={190}>
         <button type="button" className="menu-item" onClick={() => patchSelected((x) => (x.type === 'image' ? { flipX: !x.flipX } : {}))}><FlipHorizontal2 size={15} />Balik horizontal</button>
         <button type="button" className="menu-item" onClick={() => patchSelected((x) => (x.type === 'image' ? { flipY: !x.flipY } : {}))}><FlipVertical2 size={15} />Balik vertikal</button>
@@ -126,7 +145,7 @@ function ShadowTool({ o }: { o: DesignObject }) {
 
 export function ContextToolbar() {
   const doc = useDoc((s) => s.doc)!
-  const { sel, pageId, styleClip, cropping } = useUI()
+  const { sel, pageId, styleClip, cropping, busy } = useUI()
   const page = findPage(doc, pageId)
   const objs = page.objects.filter((o) => sel.includes(o.id))
   const o = objs[0]
@@ -145,15 +164,16 @@ export function ContextToolbar() {
           <button type="button" aria-label="Tambah slide" disabled={slideCount(sizeOf(doc, page)) >= MAX_SLIDES} onClick={() => setSlides(slideCount(sizeOf(doc, page)) + 1)}><Plus size={13} /></button>
         </div>
         <span className="muted">slide, total {sizeOf(doc, page).width} × {sizeOf(doc, page).height} px</span>
+        <button type="button" className="btn" disabled={!!busy} onClick={() => void autoSlice()}><FileArchive size={15} />Auto-Slice Export ZIP</button>
       </>}
     </div>
   )
-  if (cropping) return <div className="toolbar" role="toolbar"><span className="muted">Geser foto di dalam bingkai, atau tarik tepi bingkai. Enter untuk selesai.</span></div>
+  if (cropping) return <div className="toolbar" role="toolbar"><span className="muted">{o.type === 'image' && o.isFrame ? 'Geser foto di dalam bingkai, gulir untuk zoom. Enter atau klik di luar untuk selesai.' : 'Geser foto di dalam bingkai, atau tarik tepi bingkai. Enter untuk selesai.'}</span></div>
   return (
     <div className="toolbar" role="toolbar" aria-label="Alat elemen">
       {same && o.type === 'text' && <TextTools o={o} />}
       {same && o.type === 'image' && <ImageTools o={o} />}
-      {same && o.type === 'shape' && <><FillButton label="Warna isi" fill={o.fill} onChange={(fill) => patchSelected({ fill: fill as Fill }, 'fill')} /><StrokeTools o={o} /></>}
+      {same && o.type === 'shape' && <><FillButton label="Warna isi" fill={o.fill} onChange={(fill) => patchSelected({ fill: fill as Fill }, 'fill')} /><StrokeTools o={o} /><Popover label="Efek kaca" trigger={<Droplet size={16} />}><Slider label="Buram di belakang" min={0} max={80} value={o.blur ?? 0} reset={0} onChange={(blur) => patchSelected({ blur }, 'blur')} /><p className="muted">Terlihat bila warna isinya agak transparan.</p></Popover></>}
       {same && (o.type === 'line' || o.type === 'draw') && <>
         <ColorButton label="Warna garis" color={o.stroke} onChange={(stroke) => patchSelected({ stroke }, 'stroke')} />
         <Popover label="Ketebalan" trigger={<PenLine size={16} />}>
