@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { Brush, CloudUpload, Layers, LayoutTemplate, Palette, Shapes, SwatchBook, Type, X, type LucideIcon } from 'lucide-react'
+import { Brush, CloudUpload, Layers, LayoutTemplate, Palette, Shapes, SwatchBook, Type, WandSparkles, X, type LucideIcon } from 'lucide-react'
 import { StageView } from '../engine/StageView'
 import { fitView, zoomTo } from '../engine/view'
 import { isTyping } from '../lib/util'
@@ -11,7 +11,10 @@ import { useUI, type Panel } from '../stores/uiStore'
 import { BottomBar } from './BottomBar'
 import { ContextMenu } from './ContextMenu'
 import { ContextToolbar } from './ContextToolbar'
-import { ExportDialog, GridView, Preview, ResizeDialog } from './dialogs'
+import { CarouselDialog, GridView, Preview, ResizeDialog } from './dialogs'
+import { ExportDialog } from './ExportDialog'
+import { SwipePreview } from './SwipePreview'
+import { AutomatePanel } from './panels/AutomatePanel'
 import { ElementsPanel } from './panels/ElementsPanel'
 import { GradePanel } from './panels/GradePanel'
 import { LayersPanel } from './panels/LayersPanel'
@@ -21,11 +24,11 @@ import { IconBtn } from './ui'
 
 const RAIL: [Panel, string, LucideIcon][] = [
   ['templates', 'Template', LayoutTemplate], ['elements', 'Elemen', Shapes], ['text', 'Teks', Type], ['uploads', 'Unggahan', CloudUpload],
-  ['grade', 'Color Grade', Palette], ['layers', 'Lapisan', Layers], ['draw', 'Coretan', Brush], ['brand', 'Brand Kit', SwatchBook],
+  ['grade', 'CopyCat Grade', Palette], ['automate', 'Automate', WandSparkles], ['layers', 'Lapisan', Layers], ['draw', 'Coretan', Brush], ['brand', 'Brand Kit', SwatchBook],
 ]
 const PANELS: Record<Panel, [string, () => React.ReactNode]> = {
   templates: ['Template', TemplatesPanel], elements: ['Elemen', ElementsPanel], text: ['Teks', TextPanel], uploads: ['Unggahan', UploadsPanel],
-  grade: ['Color Grade', GradePanel], layers: ['Lapisan', LayersPanel], draw: ['Coretan', DrawPanel], brand: ['Brand Kit', BrandPanel],
+  grade: ['CopyCat Grade', GradePanel], automate: ['Automate', AutomatePanel], layers: ['Lapisan', LayersPanel], draw: ['Coretan', DrawPanel], brand: ['Brand Kit', BrandPanel],
   position: ['Posisi', PositionPanel], effects: ['Efek teks', EffectsPanel],
 }
 
@@ -115,6 +118,8 @@ export function Editor() {
       {modal === 'resize' && <ResizeDialog />}
       {modal === 'grid' && <GridView />}
       {modal === 'preview' && <Preview />}
+      {modal === 'carousel' && <CarouselDialog />}
+      {modal === 'swipe' && <SwipePreview />}
     </div>
   )
 }

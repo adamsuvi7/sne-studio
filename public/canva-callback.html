@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="id">
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<title>Canva tersambung</title>
+<style>body{font:15px/1.5 system-ui,sans-serif;background:#0a0a0a;color:#fafafa;display:grid;place-items:center;height:100vh;margin:0}</style>
+<p>Jendela ini boleh ditutup.</p>
+<script>
+  const q = new URLSearchParams(location.search)
+  history.replaceState(null, '', location.pathname)
+  new BroadcastChannel('cravto-canva').postMessage({ code: q.get('code') || undefined, state: q.get('state') || undefined })
+  setTimeout(() => window.close(), 300)
+</script>
+</html>

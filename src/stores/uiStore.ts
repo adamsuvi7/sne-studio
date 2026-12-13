@@ -1,8 +1,8 @@
 import { create } from 'zustand'
 import type { DesignObject } from '../types'
-import type { GradeReference } from '../color/types'
+import type { GradeReference } from '../engines/colorGrading/types'
 
-export type Panel = 'templates' | 'elements' | 'text' | 'uploads' | 'grade' | 'layers' | 'draw' | 'brand' | 'position' | 'effects'
+export type Panel = 'templates' | 'elements' | 'text' | 'uploads' | 'grade' | 'automate' | 'layers' | 'draw' | 'brand' | 'position' | 'effects'
 export type DrawTool = 'pen' | 'marker' | 'highlighter'
 
 interface UIState {
@@ -28,7 +28,13 @@ interface UIState {
   styleClip: DesignObject | null
   clip: { objects: DesignObject[]; token: string } | null
   menu: { x: number; y: number } | null
-  modal: 'export' | 'resize' | 'grid' | 'preview' | null
+  modal: 'export' | 'resize' | 'grid' | 'preview' | 'carousel' | 'swipe' | null
+  /** Pekerjaan latar yang sedang jalan, ditampilkan sebagai status */
+  busy: string | null
+  /** null = otomatis: hanya tampil pada panorama */
+  rulers: boolean | null
+  /** Lapisan area aman; hanya panduan, tidak pernah ikut export */
+  safe: 'tiktok' | 'instagram' | null
   toast: { text: string; n: number; error?: boolean } | null
   set: (p: Partial<UIState>) => void
   notify: (text: string, error?: boolean) => void
@@ -40,7 +46,7 @@ export const useUI = create<UIState>((set) => ({
   zoom: 1, pan: { x: 0, y: 0 }, fitMode: true, viewport: { w: 800, h: 600 },
   drawing: false, draw: { tool: 'pen', color: '#0A0A0A', size: 8, smooth: 50 },
   editingText: null, cropping: null, comparing: false, split: null, pickRefFor: null, lastReference: null,
-  styleClip: null, clip: null, menu: null, modal: null, toast: null,
+  styleClip: null, clip: null, menu: null, modal: null, busy: null, rulers: null, safe: null, toast: null,
   set: (p) => set(p),
   notify: (text, error) => set((s) => ({ toast: { text, error, n: (s.toast?.n ?? 0) + 1 } })),
 }))

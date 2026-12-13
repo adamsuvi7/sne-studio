@@ -18,7 +18,7 @@ export const makeIcon = (d: string, name: string, p: Partial<IconObj> = {}): Ico
 })
 export const makeImage = (src: string | null, natW: number, natH: number, p: Partial<ImageObj> = {}): ImageObj => ({
   ...base('Foto', natW, natH), type: 'image', originalSrc: src, naturalW: natW, naturalH: natH, crop: { x: 0, y: 0, w: 1, h: 1 },
-  flipX: false, flipY: false, mask: 'none', isFrame: false, cornerRadius: 0, stroke: '#0A0A0A', strokeWidth: 0, colorGradeConfig: null, ...p,
+  flipX: false, flipY: false, mask: 'none', isFrame: false, cornerRadius: 0, stroke: '#0A0A0A', strokeWidth: 0, gradeParams: null, ...p,
 })
 export const makeFrame = (mask: Mask, width: number, height: number, p: Partial<ImageObj> = {}): ImageObj =>
   makeImage(null, 1, 1, { name: 'Frame', width, height, mask, isFrame: true, ...p })
@@ -37,9 +37,11 @@ export const makeDoc = (name: string, width: number, height: number, pages: Page
 
 /** Salinan dengan id baru; keanggotaan grup tetap terjaga. */
 export function cloneObjects<T extends { id: string; groupId?: string }>(objs: T[], dx = 0, dy = 0): T[] {
-  const groups = new Map<string, string>()
+  const groups = new Map<string, string>(), ids = new Map(objs.map((o) => [o.id, uid()]))
   return structuredClone(objs).map((o) => {
-    o.id = uid()
+    o.id = ids.get(o.id)!
+    const f = o as T & { followId?: string }
+    if (f.followId) f.followId = ids.get(f.followId) ?? f.followId
     if (o.groupId) { if (!groups.has(o.groupId)) groups.set(o.groupId, uid()); o.groupId = groups.get(o.groupId) }
     const m = o as T & { x: number; y: number }
     m.x += dx; m.y += dy

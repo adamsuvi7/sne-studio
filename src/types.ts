@@ -1,4 +1,4 @@
-import type { ColorGradeConfig } from './color/types'
+import type { GradeParams } from './engines/colorGrading/types'
 
 export type Fill =
   | { kind: 'solid'; color: string }
@@ -104,7 +104,12 @@ export interface ImageObj extends Base {
   cornerRadius: number
   stroke: string
   strokeWidth: number
-  colorGradeConfig: ColorGradeConfig | null
+  /** Grading non-destruktif: hasilnya selalu dihitung ulang dari originalSrc */
+  gradeParams: GradeParams | null
+  /** Foto PNG yang kanal alfanya memotong foto ini (subjek di depan teks) */
+  maskSrc?: string
+  /** Id foto induk: posisi, crop, dan grading selalu disamakan dengan induknya (lihat engine/follow.ts) */
+  followId?: string
 }
 
 export type DesignObject = TextObj | ShapeObj | LineObj | IconObj | DrawObj | ImageObj
@@ -112,6 +117,11 @@ export type DesignObject = TextObj | ShapeObj | LineObj | IconObj | DrawObj | Im
 export interface Page {
   id: string
   name: string
+  /** Ukuran sendiri; kosong = ikut ukuran dokumen */
+  width?: number
+  height?: number
+  /** Halaman panorama: lebar satu slide. width selalu kelipatannya. */
+  slideW?: number
   /** null = transparan */
   background: Fill | null
   objects: DesignObject[]
@@ -130,7 +140,8 @@ export interface DesignDoc {
 export interface AssetRecord {
   id: string
   name: string
-  kind: 'image' | 'logo'
+  /** 'mask' = potongan subjek buatan mesin; tidak tampil di Unggahan */
+  kind: 'image' | 'logo' | 'mask'
   width: number
   height: number
   blob: Blob

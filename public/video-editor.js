@@ -2165,7 +2165,7 @@
           if (i === 0) return;
           html += `<div class="vtrans${c.trans !== "none" ? " on" : ""}" data-trans="${c.id}" style="left:${tx(c.start)}px" title="Transisi: ${esc((TRANSITIONS.find((x) => x[0] === c.trans) || ["", "Tanpa"])[1])}"><svg fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M4 12h16M14 6l6 6-6 6"/></svg></div>`;
         });
-        if (!P.clips.some(isMain)) html += `<div class="absolute inset-y-2 flex items-center text-[11px] text-[#737373] font-semibold" style="left:${PAD + 6}px">Trek utama — impor video/foto lalu ketuk untuk menaruhnya di sini</div>`;
+        if (!P.clips.some(isMain)) html += `<div class="absolute inset-y-2 flex items-center text-[11px] text-[var(--ink-muted)] font-semibold" style="left:${PAD + 6}px">Trek utama — impor video/foto lalu ketuk untuk menaruhnya di sini</div>`;
       }
       html += "</div>";
     });
@@ -2226,13 +2226,15 @@
     playhead.style.left = tx(T) - 1 + "px";
     drawRuler();
   }
+  const rootCss = getComputedStyle(document.documentElement), tok = (k) => rootCss.getPropertyValue(k).trim();
+  const TL = { bg: tok("--tl-bg"), ink: tok("--ink-muted"), line: tok("--border-strong"), head: tok("--primary") };
   function drawRuler() {
     const dpr = Math.min(2, window.devicePixelRatio || 1), W = tl.clientWidth;
     if (ruler.width !== Math.round(W * dpr)) { ruler.width = Math.round(W * dpr); ruler.style.width = W + "px"; }
     const x = ruler.getContext("2d");
     x.setTransform(dpr, 0, 0, dpr, 0, 0);
     x.clearRect(0, 0, W, 24);
-    x.fillStyle = "#FAFAF8";
+    x.fillStyle = TL.bg;
     x.fillRect(0, 0, W, 24);
     const sl = tl.scrollLeft;
     const steps = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300];
@@ -2244,7 +2246,7 @@
     for (let t = Math.floor(t0 / minor) * minor; t <= t1; t += minor) {
       const px = tx(t) - sl;
       const isMajor = Math.abs(t / major - Math.round(t / major)) < 1e-6;
-      x.fillStyle = isMajor ? "#737373" : "#C9C9C4";
+      x.fillStyle = isMajor ? TL.ink : TL.line;
       x.fillRect(Math.round(px), isMajor ? 12 : 17, 1, isMajor ? 12 : 7);
       if (isMajor) {
         const m = Math.floor(t / 60), s = t - m * 60;
@@ -2254,7 +2256,7 @@
     x.fillStyle = "#F59E0B";
     P.markers.forEach((mk) => { const px = tx(mk) - sl; if (px > -5 && px < W + 5) { x.beginPath(); x.arc(px, 20, 3, 0, Math.PI * 2); x.fill(); } });
     const ph = tx(T) - sl;
-    x.fillStyle = "#B42318";
+    x.fillStyle = TL.head;
     x.fillRect(ph - 1, 0, 2, 24);
   }
   tl.addEventListener("scroll", () => { drawRuler(); $("vTlHeadsInner").style.transform = `translateY(${-tl.scrollTop}px)`; }, { passive: true });
@@ -2735,7 +2737,7 @@
       commit();
     } else addText(s, s.n === "Karaoke" ? "Kata ini menyala satu per satu" : "Ketik teksmu");
   });
-  $("vEmojiGrid").innerHTML = EMOJIS.map((em) => `<button type="button" class="rounded-lg hover:bg-[#F3F3F0] aspect-square" data-emoji="${em}">${em}</button>`).join("");
+  $("vEmojiGrid").innerHTML = EMOJIS.map((em) => `<button type="button" class="rounded-lg hover:bg-[var(--surface-mid)] aspect-square" data-emoji="${em}">${em}</button>`).join("");
   $("vEmojiGrid").addEventListener("click", (e) => {
     const b = e.target.closest("[data-emoji]");
     if (!b) return;
@@ -2903,16 +2905,16 @@
     if (!c) {
       $("vInspTitle").textContent = "Proyek";
       $("vInspSub").textContent = `${P.aspect} · ${P.w}×${P.h} · ${fmtT(projectDur())}`;
-      box.innerHTML = `<div class="p-4 space-y-3 text-xs text-[#525252] leading-relaxed">
+      box.innerHTML = `<div class="p-4 space-y-3 text-xs text-[var(--ink-secondary)] leading-relaxed">
         <div class="sne-panel-low p-3 space-y-1.5">
-          <div class="font-bold text-[#171717]">Mulai cepat</div>
+          <div class="font-bold text-[var(--ink)]">Mulai cepat</div>
           <div>1. Impor video/foto di tab <b>Media</b> — langsung tersusun di timeline.</div>
           <div>2. Ketuk klip untuk memilih, lalu atur di panel ini: kecepatan, warna, filter, animasi, audio.</div>
           <div>3. Tambah teks, subtitle otomatis, musik, efek, dan transisi.</div>
           <div>4. <b>Ekspor</b> ke Reels, Story, Post, TikTok, atau Status WhatsApp.</div>
         </div>
         <div class="sne-panel-low p-3 space-y-1">
-          <div class="font-bold text-[#171717]">Pintasan</div>
+          <div class="font-bold text-[var(--ink)]">Pintasan</div>
           <div><b>Spasi</b> putar/jeda · <b>S</b> potong · <b>Delete</b> hapus · <b>Ctrl+D</b> duplikat</div>
           <div><b>←/→</b> 1 frame (Shift = 1 detik) · <b>M</b> tandai ketukan · <b>Ctrl+Z/Y</b> urung/ulang</div>
           <div>Pratinjau: seret objek, tarik bulatan kuning untuk ubah ukuran & putar, cubit 2 jari di HP.</div>
@@ -2925,7 +2927,7 @@
     $("vInspTitle").textContent = kindName + (m ? ` · ${m.name}` : "");
     $("vInspSub").textContent = `Mulai ${fmtT(c.start)} · durasi ${c.dur.toFixed(2)} dtk`;
     let h = "";
-    const actions = `<div class="grid grid-cols-4 gap-1.5 p-3 border-b border-[#E7E7E4]">
+    const actions = `<div class="grid grid-cols-4 gap-1.5 p-3 border-b border-[var(--border)]">
       <button type="button" class="sne-btn-secondary py-2 text-[11px]" data-act="split">Potong</button>
       <button type="button" class="sne-btn-secondary py-2 text-[11px]" data-act="dup">Duplikat</button>
       ${c.type === "video" ? `<button type="button" class="sne-btn-secondary py-2 text-[11px]" data-act="freeze">Beku</button>` : `<button type="button" class="sne-btn-secondary py-2 text-[11px]" data-act="front">Ke Depan</button>`}
@@ -2938,7 +2940,7 @@
         <textarea data-p="text" rows="3" class="sne-field w-full p-2.5 text-sm" placeholder="Ketik teks…">${esc(c.text)}</textarea>
         <label class="vrowc"><span>Font</span><select data-p="font" data-commit class="sne-field h-9 px-2 text-xs col-span-2">${fontOptions(c.font)}</select></label>
         ${slider("size", "Ukuran", 16, 400, 1, "px", c)}
-        <div class="vrowc"><span>Warna</span><div class="flex items-center gap-2 col-span-2"><input type="color" class="vcolor" data-p="color" value="${c.color}" /><span class="text-[11px]">Gradasi</span><input type="checkbox" data-toggle="color2" ${c.color2 ? "checked" : ""} class="accent-[#B42318]" />${c.color2 ? `<input type="color" class="vcolor" data-p="color2" value="${c.color2}" />` : ""}</div></div>
+        <div class="vrowc"><span>Warna</span><div class="flex items-center gap-2 col-span-2"><input type="color" class="vcolor" data-p="color" value="${c.color}" /><span class="text-[11px]">Gradasi</span><input type="checkbox" data-toggle="color2" ${c.color2 ? "checked" : ""} class="accent-[var(--primary)]" />${c.color2 ? `<input type="color" class="vcolor" data-p="color2" value="${c.color2}" />` : ""}</div></div>
         <div class="vrowc"><span>Tebal</span><div class="col-span-2">${chips("weight", [[400, "Normal"], [700, "Tebal"], [900, "Ekstra"]], c.weight)}</div></div>
         <div class="vrowc"><span>Gaya</span><div class="col-span-2">${chips("italic", [[false, "Tegak"], [true, "Miring"]], c.italic)}</div></div>
         <div class="vrowc"><span>Rata</span><div class="col-span-2">${chips("align", [["left", "Kiri"], ["center", "Tengah"], ["right", "Kanan"]], c.align)}</div></div>
@@ -2951,13 +2953,13 @@
         ${slider("shadow", "Bayangan", 0, 80, 1, "px", c)}
         <div class="vrowc"><span>Warna bayangan</span><input type="color" class="vcolor" data-p="shadowColor" value="${/^#/.test(c.shadowColor) ? c.shadowColor : "#000000"}" /></div>`, openSecs.has("garis"), "garis");
       h += sec("Latar Teks", `
-        <label class="flex items-center gap-2 text-xs"><input type="checkbox" data-toggle="bgOn" ${c.bgOn ? "checked" : ""} class="accent-[#B42318] w-4 h-4" /> Tampilkan latar per baris</label>
+        <label class="flex items-center gap-2 text-xs"><input type="checkbox" data-toggle="bgOn" ${c.bgOn ? "checked" : ""} class="accent-[var(--primary)] w-4 h-4" /> Tampilkan latar per baris</label>
         <div class="vrowc"><span>Warna</span><input type="color" class="vcolor" data-p="bgColor" value="${c.bgColor}" /></div>
         ${slider("bgAlpha", "Kepekatan", 0, 1, 0.01, "pct", c)}
         ${slider("bgPad", "Jarak tepi", 0, 1, 0.01, "pct", c)}
         ${slider("bgRadius", "Sudut", 0, 1, 0.01, "pct", c)}`, openSecs.has("latar"), "latar");
       h += sec("Sorot Kata (Karaoke) <span class='vpro'>PRO</span>", `
-        <label class="flex items-center gap-2 text-xs"><input type="checkbox" data-toggle="hl" ${c.hl ? "checked" : ""} class="accent-[#B42318] w-4 h-4" /> Kata menyala bergiliran sepanjang durasi</label>
+        <label class="flex items-center gap-2 text-xs"><input type="checkbox" data-toggle="hl" ${c.hl ? "checked" : ""} class="accent-[var(--primary)] w-4 h-4" /> Kata menyala bergiliran sepanjang durasi</label>
         ${c.hl ? `<div class="vrowc"><span>Warna sorot</span><input type="color" class="vcolor" data-p="hl" value="${c.hl}" /></div>` : ""}`, openSecs.has("karaoke"), "karaoke");
     }
     if (c.type !== "audio") {
@@ -2978,18 +2980,18 @@
       h += sec("Kecepatan", `
         ${chips("speedChip", [[0.25, "0.25x"], [0.5, "0.5x"], [1, "1x"], [1.5, "1.5x"], [2, "2x"], [3, "3x"], [5, "5x"]], c.speed)}
         <label class="vrowc"><span>Kustom</span><input type="range" data-speed min="0.1" max="10" step="0.05" value="${c.speed}" /><output>${c.speed.toFixed(2)}x</output></label>
-        <label class="flex items-center gap-2 text-xs"><input type="checkbox" data-toggle="keepPitch" ${c.keepPitch !== false ? "checked" : ""} class="accent-[#B42318] w-4 h-4" /> Pertahankan nada suara</label>
-        <label class="flex items-center gap-2 text-xs"><input type="checkbox" data-toggle="reverse" ${c.reverse ? "checked" : ""} class="accent-[#B42318] w-4 h-4" /> Putar mundur (reverse)</label>
-        ${c.reverse && c.type === "video" ? `<p class="text-[11px] text-[#737373]">Pratinjau mundur bisa patah-patah; hasil ekspor tetap mulus.</p>` : ""}`, openSecs.has("speed"), "speed");
+        <label class="flex items-center gap-2 text-xs"><input type="checkbox" data-toggle="keepPitch" ${c.keepPitch !== false ? "checked" : ""} class="accent-[var(--primary)] w-4 h-4" /> Pertahankan nada suara</label>
+        <label class="flex items-center gap-2 text-xs"><input type="checkbox" data-toggle="reverse" ${c.reverse ? "checked" : ""} class="accent-[var(--primary)] w-4 h-4" /> Putar mundur (reverse)</label>
+        ${c.reverse && c.type === "video" ? `<p class="text-[11px] text-[var(--ink-muted)]">Pratinjau mundur bisa patah-patah; hasil ekspor tetap mulus.</p>` : ""}`, openSecs.has("speed"), "speed");
     }
     if (hasSound(c)) {
       h += sec("Audio", `
         ${slider("volume", "Volume", 0, 2, 0.01, "pct", c)}
         ${slider("fadeIn", "Fade masuk", 0, Math.min(10, c.dur / 2), 0.1, "sec", c)}
         ${slider("fadeOut", "Fade keluar", 0, Math.min(10, c.dur / 2), 0.1, "sec", c)}
-        <label class="flex items-center gap-2 text-xs"><input type="checkbox" data-toggle="mute" ${c.mute ? "checked" : ""} class="accent-[#B42318] w-4 h-4" /> Bisukan</label>
-        <label class="flex items-center gap-2 text-xs"><input type="checkbox" data-toggle="denoise" ${c.denoise ? "checked" : ""} class="accent-[#B42318] w-4 h-4" /> Kurangi bising <span class="vpro">PRO</span></label>
-        <div class="text-[11px] font-semibold text-[#525252]">Efek suara</div>
+        <label class="flex items-center gap-2 text-xs"><input type="checkbox" data-toggle="mute" ${c.mute ? "checked" : ""} class="accent-[var(--primary)] w-4 h-4" /> Bisukan</label>
+        <label class="flex items-center gap-2 text-xs"><input type="checkbox" data-toggle="denoise" ${c.denoise ? "checked" : ""} class="accent-[var(--primary)] w-4 h-4" /> Kurangi bising <span class="vpro">PRO</span></label>
+        <div class="text-[11px] font-semibold text-[var(--ink-secondary)]">Efek suara</div>
         ${chips("voice", VOICES, c.voice)}
         ${c.type === "video" ? `<button type="button" class="sne-btn-secondary py-2 text-[11px]" data-act="extract">Pisahkan Audio ke Trek Sendiri</button>` : `<button type="button" class="sne-btn-secondary py-2 text-[11px]" data-act="beats">Deteksi Ketukan Lagu Ini</button>`}`, openSecs.has("audio") || c.type === "audio", "audio");
     }
@@ -3006,16 +3008,16 @@
         ${slider("adj.grain", "Bintik film", 0, 100, 1, "int", c)}
         ${slider("adj.blur", "Kabur", 0, 30, 0.5, "px", c)}
         <button type="button" class="sne-btn-secondary py-1.5 text-[11px]" data-act="resetAdj">Atur Ulang Penyesuaian</button>
-        ${!FILTER_OK ? `<p class="text-[11px] text-[#737373]">Browser ini belum mendukung filter kanvas penuh: kontras, hue, dan kabur tidak tampil.</p>` : ""}`, openSecs.has("adj"), "adj");
+        ${!FILTER_OK ? `<p class="text-[11px] text-[var(--ink-muted)]">Browser ini belum mendukung filter kanvas penuh: kontras, hue, dan kabur tidak tampil.</p>` : ""}`, openSecs.has("adj"), "adj");
       h += sec("Filter &amp; Efek", `
-        <div class="vrowc"><span>Filter</span><div class="col-span-2 flex items-center gap-2"><b class="text-xs text-[#171717]">${esc((LOOK_MAP[c.look] || LOOKS[0])[1])}</b><button type="button" class="sne-btn-secondary px-2 py-1 text-[11px]" data-act="tabFilter">Pilih</button></div></div>
+        <div class="vrowc"><span>Filter</span><div class="col-span-2 flex items-center gap-2"><b class="text-xs text-[var(--ink)]">${esc((LOOK_MAP[c.look] || LOOKS[0])[1])}</b><button type="button" class="sne-btn-secondary px-2 py-1 text-[11px]" data-act="tabFilter">Pilih</button></div></div>
         ${c.look !== "none" ? slider("lookAmt", "Intensitas", 0, 1, 0.01, "pct", c) : ""}
-        <div class="vrowc"><span>Efek</span><div class="col-span-2 flex items-center gap-2"><b class="text-xs text-[#171717]">${esc((EFFECTS.find((f) => f[0] === c.fx) || EFFECTS[0])[1])}</b><button type="button" class="sne-btn-secondary px-2 py-1 text-[11px]" data-act="tabFx">Pilih</button></div></div>
+        <div class="vrowc"><span>Efek</span><div class="col-span-2 flex items-center gap-2"><b class="text-xs text-[var(--ink)]">${esc((EFFECTS.find((f) => f[0] === c.fx) || EFFECTS[0])[1])}</b><button type="button" class="sne-btn-secondary px-2 py-1 text-[11px]" data-act="tabFx">Pilih</button></div></div>
         ${c.fx !== "none" ? slider("fxAmt", "Kekuatan", 0, 1, 0.01, "pct", c) : ""}`, openSecs.has("look"), "look");
       if (!isMain(c)) {
         const ck = c.chroma || { on: false, color: "#00FF00", tol: 40, soft: 20 };
         h += sec("Hapus Latar Hijau (Chroma Key) <span class='vpro'>PRO</span>", `
-          <label class="flex items-center gap-2 text-xs"><input type="checkbox" data-toggle="chroma.on" ${ck.on ? "checked" : ""} class="accent-[#B42318] w-4 h-4" /> Aktifkan</label>
+          <label class="flex items-center gap-2 text-xs"><input type="checkbox" data-toggle="chroma.on" ${ck.on ? "checked" : ""} class="accent-[var(--primary)] w-4 h-4" /> Aktifkan</label>
           <div class="vrowc"><span>Warna kunci</span><div class="col-span-2 flex items-center gap-2"><input type="color" class="vcolor" data-p="chroma.color" value="${ck.color}" /><button type="button" class="sne-btn-secondary px-2 py-1 text-[11px]" data-act="pickKey">Ambil dari tepi</button></div></div>
           ${slider("chroma.tol", "Toleransi", 0, 100, 1, "int", { chroma: ck })}
           ${slider("chroma.soft", "Kehalusan", 0, 100, 1, "int", { chroma: ck })}`, openSecs.has("chroma"), "chroma");
@@ -3024,11 +3026,11 @@
     if (c.type !== "audio") {
       const inList = c.type === "text" ? ANIM_IN : ANIM_IN.filter((x) => x[0] !== "typewriter");
       h += sec("Animasi", `
-        <div class="text-[11px] font-semibold text-[#525252]">Masuk</div>${chips("animIn", inList, c.animIn)}
+        <div class="text-[11px] font-semibold text-[var(--ink-secondary)]">Masuk</div>${chips("animIn", inList, c.animIn)}
         ${c.animIn !== "none" ? slider("animInDur", "Durasi masuk", 0.1, Math.max(0.2, Math.min(5, c.dur)), 0.05, "sec", c) : ""}
-        <div class="text-[11px] font-semibold text-[#525252] pt-1">Keluar</div>${chips("animOut", ANIM_OUT, c.animOut)}
+        <div class="text-[11px] font-semibold text-[var(--ink-secondary)] pt-1">Keluar</div>${chips("animOut", ANIM_OUT, c.animOut)}
         ${c.animOut !== "none" ? slider("animOutDur", "Durasi keluar", 0.1, Math.max(0.2, Math.min(5, c.dur)), 0.05, "sec", c) : ""}
-        <div class="text-[11px] font-semibold text-[#525252] pt-1">Berulang</div>${chips("loop", ANIM_LOOP, c.loop)}`, openSecs.has("anim"), "anim");
+        <div class="text-[11px] font-semibold text-[var(--ink-secondary)] pt-1">Berulang</div>${chips("loop", ANIM_LOOP, c.loop)}`, openSecs.has("anim"), "anim");
     }
     if (isMain(c) && mainClips().indexOf(c) > 0) {
       h += sec("Transisi Masuk", `${chips("trans", TRANSITIONS, c.trans)}${c.trans !== "none" ? slider("transDur", "Durasi", 0.2, 2, 0.05, "sec", c) : ""}`, openSecs.has("trans"), "trans");
@@ -3044,15 +3046,15 @@
     layerSel = clamp(layerSel, 0, c.layers.length - 1);
     const i = layerSel, L = c.layers[i], P_ = (k) => `layers.${i}.${k}`;
     const cs = (v) => (/^#[0-9a-f]{6}$/i.test(v || "") ? v : "#ffffff");
-    const tg = (k, label) => `<label class="flex items-center gap-2 text-xs"><input type="checkbox" data-toggle="${P_(k)}" ${L[k] ? "checked" : ""} class="accent-[#B42318] w-4 h-4" /> ${label}</label>`;
+    const tg = (k, label) => `<label class="flex items-center gap-2 text-xs"><input type="checkbox" data-toggle="${P_(k)}" ${L[k] ? "checked" : ""} class="accent-[var(--primary)] w-4 h-4" /> ${label}</label>`;
     const list = `<div class="vchips">${c.layers.map((l, j) => `<button type="button" class="vchip${j === i ? " on" : ""}" data-act="layer" data-li="${j}" title="${esc(l.text || "")}">${esc(l.role || "Lapis " + (j + 1))}</button>`).join("")}</div>
       <div class="grid grid-cols-3 gap-1.5"><button type="button" class="sne-btn-secondary py-1.5 text-[11px]" data-act="layerAdd">+ Lapis</button><button type="button" class="sne-btn-secondary py-1.5 text-[11px]" data-act="layerDup">Duplikat</button><button type="button" class="sne-btn-danger py-1.5 text-[11px]" data-act="layerDel"${c.layers.length < 2 ? " disabled" : ""}>Hapus Lapis</button></div>
-      <p class="text-[11px] text-[#737373]">Seret teks di pratinjau untuk memindah, tarik bulatan kuning untuk ukuran &amp; putar.</p>`;
+      <p class="text-[11px] text-[var(--ink-muted)]">Seret teks di pratinjau untuk memindah, tarik bulatan kuning untuk ukuran &amp; putar.</p>`;
     let h = sec("Lapis Teks", list + `
       <textarea data-p="${P_("text")}" rows="3" class="sne-field w-full p-2.5 text-sm" placeholder="Ketik teks…">${esc(L.text || "")}</textarea>
       <label class="vrowc"><span>Font</span><select data-p="${P_("fontFamily")}" data-commit class="sne-field h-9 px-2 text-xs col-span-2">${fontOptions(L.fontFamily)}</select></label>
       ${slider(P_("fontSize"), "Ukuran", 6, 400, 1, "px", c)}
-      <div class="vrowc"><span>Warna</span><div class="flex items-center gap-2 col-span-2"><input type="color" class="vcolor" data-p="${P_("color")}" value="${cs(L.color)}" /><span class="text-[11px]">Gradasi</span><input type="checkbox" data-toggle="${P_("gradientEnabled")}" ${L.gradientEnabled ? "checked" : ""} class="accent-[#B42318]" />${L.gradientEnabled ? `<input type="color" class="vcolor" data-p="${P_("color2")}" value="${cs(L.color2 || "#F97316")}" />` : ""}</div></div>
+      <div class="vrowc"><span>Warna</span><div class="flex items-center gap-2 col-span-2"><input type="color" class="vcolor" data-p="${P_("color")}" value="${cs(L.color)}" /><span class="text-[11px]">Gradasi</span><input type="checkbox" data-toggle="${P_("gradientEnabled")}" ${L.gradientEnabled ? "checked" : ""} class="accent-[var(--primary)]" />${L.gradientEnabled ? `<input type="color" class="vcolor" data-p="${P_("color2")}" value="${cs(L.color2 || "#F97316")}" />` : ""}</div></div>
       <div class="vrowc"><span>Tebal</span><div class="col-span-2">${chips(P_("fontWeight"), [["400", "Normal"], ["700", "Tebal"], ["800", "Ekstra"], ["900", "Hitam"]], L.fontWeight)}</div></div>
       <div class="vrowc"><span>Gaya</span><div class="col-span-2">${chips(P_("fontStyle"), [["normal", "Tegak"], ["italic", "Miring"]], L.fontStyle || "normal")}</div></div>
       <div class="vrowc"><span>Rata</span><div class="col-span-2">${chips(P_("align"), [["left", "Kiri"], ["center", "Tengah"], ["right", "Kanan"]], L.align || "center")}</div></div>
@@ -3069,7 +3071,7 @@
       <div class="vrowc"><span>Warna bayangan</span><input type="color" class="vcolor" data-p="${P_("shadowColor")}" value="${cs(L.shadowColor || "#000000")}" /></div>
       ${slider(P_("extrudeDepth"), "3D extrude", 0, 40, 1, "px", c)}
       <div class="vrowc"><span>Warna 3D</span><input type="color" class="vcolor" data-p="${P_("extrudeColor")}" value="${cs(L.extrudeColor || "#1E1B4B")}" /></div>
-      <div class="text-[11px] font-semibold text-[#525252]">Dekor</div>${chips(P_("decor"), [["none", "Tanpa"], ["sparkles", "Bintang"], ["sunburst", "Matahari"], ["brackets", "Kurung"]], L.decor || "none")}
+      <div class="text-[11px] font-semibold text-[var(--ink-secondary)]">Dekor</div>${chips(P_("decor"), [["none", "Tanpa"], ["sparkles", "Bintang"], ["sunburst", "Matahari"], ["brackets", "Kurung"]], L.decor || "none")}
       ${tg("bgPill", "Latar pill")}
       ${L.bgPill ? `${chips(P_("bgPillStyle"), [["solid", "Solid"], ["outline", "Garis"], ["frosted", "Kaca"], ["locpin", "Pin lokasi"]], L.bgPillStyle || "solid")}
         <div class="vrowc"><span>Warna pill</span><input type="color" class="vcolor" data-p="${P_("bgPillColor")}" value="${cs(L.bgPillColor || "#FFFFFF")}" /></div>

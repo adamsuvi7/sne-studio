@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Group, Layer, Line, Rect, Shape, Stage, Transformer } from 'react-konva'
 import type Konva from 'konva'
 import type { DesignObject, ImageObj, TextObj } from '../types'
@@ -15,12 +15,14 @@ import { scaleObject } from './resize'
 import { snapEdge, snapMove, type Guide } from './snapping'
 import { TextEditor } from './TextEditor'
 import { fitView, screenToPage, zoomTo } from './view'
+import { sizeOf } from './size'
+import { Rulers, SliceChrome, SliceGuides } from './SliceOverlay'
 import { addObjects, expandGroups, frameAt, insertImage, patchObjects, select, setGrade, type ImageSource } from '../stores/actions'
 import { useAssets } from '../stores/assetStore'
 import { findPage, useDoc } from '../stores/documentStore'
 import { useUI } from '../stores/uiStore'
-import { referenceFrom } from '../color/gradeClient'
-import { newGrade } from '../color/types'
+import { referenceFrom } from '../engines/colorGrading/gradeClient'
+import { newGrade } from '../engines/colorGrading/types'
 import { CropBar } from '../components/CropBar'
 
 const SNAP_PX = 6
@@ -29,8 +31,9 @@ export type DragPayload = { kind: 'objects'; objects: DesignObject[] } | { kind:
 
 const ui = () => useUI.getState()
 const page = () => findPage(useDoc.getState().doc!, ui().pageId)
+const size = () => sizeOf(useDoc.getState().doc!, page())
 const topAt = (x: number, y: number, ok: (o: DesignObject) => boolean = () => true) =>
-  [...page().objects].reverse().find((o) => !o.hidden && ok(o) && hitObject(o, x, y))
+  [...page().objects].reverse().find((o) => !o.hidden && !(o.type === 'image' && o.followId) && ok(o) && hitObject(o, x, y)) // potongan subjek tembus klik: teks di belakangnya tetap bisa diseret
 
 /** Jadikan foto di canvas sebagai referensi warna untuk foto-foto target. */
 async function applyCanvasReference(ref: ImageObj, targets: string[]) {
@@ -46,8 +49,10 @@ async function applyCanvasReference(ref: ImageObj, targets: string[]) {
 
 export function StageView() {
   const doc = useDoc((s) => s.doc)!
-  const { pageId, sel, zoom, pan, viewport, editingText, cropping, drawing, draw, pickRefFor, split, fitMode } = useUI()
+  const { pageId, sel, zoom, pan, viewport, editingText, cropping, drawing, draw, pickRefFor, split, fitMode, rulers, safe } = useUI()
   const cur = findPage(doc, pageId)
+  const { width: W, height: H, slideW } = useMemo(() => sizeOf(doc, cur), [doc, cur])
+  const showRulers = rulers ?? !!slideW
   const host = useRef<HTMLDivElement>(null)
   const content = useRef<Konva.Layer>(null)
   const tr = useRef<Konva.Transformer>(null)
@@ -71,7 +76,7 @@ export function StageView() {
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
-  useLayoutEffect(() => { if (fitMode) fitView() }, [fitMode, viewport, doc.width, doc.height])
+  useLayoutEffect(() => { if (fitMode) fitView() }, [fitMode, viewport, W, H, cur.id])
 
   // ---- font: ukur & gambar ulang begitu siap ----
   const fonts = [...new Set(cur.objects.flatMap((o) => (o.type === 'text' ? [o.fontFamily] : [])))].join('|')
@@ -196,8 +201,8 @@ export function StageView() {
       if (!ids.length) return
       let dx = (m.clientX - s.x) / ui().zoom, dy = (m.clientY - s.y) / ui().zoom
       if (m.shiftKey) { if (Math.abs(dx) > Math.abs(dy)) dy = 0; else dx = 0 }
-      const { width, height } = useDoc.getState().doc!
-      const snap = m.ctrlKey || m.metaKey ? { dx: 0, dy: 0, guides: [] } : snapMove({ ...box, x: box.x + dx, y: box.y + dy }, others, width, height, SNAP_PX / ui().zoom)
+      const { width, height, slideW: sw } = size()
+      const snap = m.ctrlKey || m.metaKey ? { dx: 0, dy: 0, guides: [] } : snapMove({ ...box, x: box.x + dx, y: box.y + dy }, others, width, height, SNAP_PX / ui().zoom, sw)
       if (!(m.shiftKey && dx === 0)) dx += snap.dx
       if (!(m.shiftKey && dy === 0)) dy += snap.dy
       setGuides(snap.guides)
@@ -213,7 +218,7 @@ export function StageView() {
       if (!frame || frame.originalSrc) return
       useDoc.getState().edit((d) => {
         const pg = findPage(d, ui().pageId), f = pg.objects.find((x) => x.id === frame.id) as ImageObj
-        Object.assign(f, fillImage(f, o.originalSrc!, o.naturalW, o.naturalH), { name: o.name, colorGradeConfig: o.colorGradeConfig })
+        Object.assign(f, fillImage(f, o.originalSrc!, o.naturalW, o.naturalH), { name: o.name, gradeParams: o.gradeParams })
         pg.objects = pg.objects.filter((x) => x.id !== o.id)
       }, `${tag}:${ids.join()}`)
       select([frame.id])
@@ -320,11 +325,11 @@ export function StageView() {
     if (Math.abs(box.width) < 6 || Math.abs(box.height) < 6) return old
     const g = gesture.current
     if (!g || g.anchor === 'rotater' || Math.abs(box.rotation) > 0.001) return box
-    const { zoom: z, pan: p } = ui(), tol = SNAP_PX / z, { width, height } = useDoc.getState().doc!
+    const { zoom: z, pan: p } = ui(), tol = SNAP_PX / z, { width, height, slideW: sw } = size()
     const L = (box.x - p.x) / z, T = (box.y - p.y) / z, R = L + box.width / z, B = T + box.height / z
     const a = g.anchor, ratio = old.width / old.height, corner = a.includes('-') && !/middle|center/.test(a)
-    const sx = /left|right/.test(a) ? snapEdge(a.includes('left') ? L : R, 'x', g.moved, width, height, tol) : null
-    const sy = /top|bottom/.test(a) ? snapEdge(a.includes('top') ? T : B, 'y', g.moved, width, height, tol) : null
+    const sx = /left|right/.test(a) ? snapEdge(a.includes('left') ? L : R, 'x', g.moved, width, height, tol, sw) : null
+    const sy = /top|bottom/.test(a) ? snapEdge(a.includes('top') ? T : B, 'y', g.moved, width, height, tol, sw) : null
     let l = L, t = T, r = R, b = B
     const found: Guide[] = []
     const setX = (v: number) => { if (a.includes('left')) l = v; else r = v }
@@ -376,9 +381,9 @@ export function StageView() {
         onPointerLeave={() => setHover(null)}
       >
         <Layer ref={content} listening={false}>
-          <Group x={pan.x} y={pan.y} scaleX={zoom} scaleY={zoom} clipX={0} clipY={0} clipWidth={doc.width} clipHeight={doc.height}>
-            {!cur.background && <Shape sceneFunc={(c) => checker(c._context as CanvasRenderingContext2D, doc.width, doc.height, 10 / zoom)} />}
-            <Shape sceneFunc={(c) => drawBackground(c._context as CanvasRenderingContext2D, cur.background, doc.width, doc.height)} />
+          <Group x={pan.x} y={pan.y} scaleX={zoom} scaleY={zoom} clipX={0} clipY={0} clipWidth={W} clipHeight={H}>
+            {!cur.background && <Shape sceneFunc={(c) => checker(c._context as CanvasRenderingContext2D, W, H, 10 / zoom)} />}
+            <Shape sceneFunc={(c) => drawBackground(c._context as CanvasRenderingContext2D, cur.background, W, H)} />
             {cur.objects.map((o) => o.hidden || o.id === editingText || o.id === crop?.id ? null : <ObjectNode key={o.id} o={o} />)}
             {stroke && (
               <Shape sceneFunc={(c) => {
@@ -391,6 +396,7 @@ export function StageView() {
         </Layer>
         <Layer>
           <Group x={pan.x} y={pan.y} scaleX={zoom} scaleY={zoom}>
+            <SliceGuides w={W} h={H} slideW={slideW} zoom={zoom} safe={safe} />
             {hovered && !drawing && !crop && <Outline o={hovered} zoom={zoom} />}
             {picked.length > 1 && !crop && picked.map((o) => <Outline key={o.id} o={o} zoom={zoom} thin />)}
             {one && !crop && !editing && <Outline o={one} zoom={zoom} dash={one.locked} />}
@@ -422,6 +428,8 @@ export function StageView() {
           />
         </Layer>
       </Stage>
+      {slideW && !crop && <SliceChrome w={W} h={H} slideW={slideW} zoom={zoom} pan={pan} />}
+      {showRulers && <Rulers zoom={zoom} pan={pan} viewport={viewport} slideW={slideW} sel={picked.length ? unionBox(picked.map(boxOf)) : null} />}
       {editing && <TextEditor key={editing.id} o={editing} />}
       {badge && <div className="badge" style={{ left: badge.x, top: badge.y }}>{badge.text}</div>}
       {pickRefFor && <div className="hint">Klik foto lain di canvas sebagai referensi warna<button onClick={() => ui().set({ pickRefFor: null })}>Batal</button></div>}

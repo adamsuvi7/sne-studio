@@ -1,15 +1,17 @@
 import type { DesignObject, Fill, ImageObj, Page } from '../types'
-import type { ColorGradeConfig } from '../color/types'
+import type { GradeParams } from '../engines/colorGrading/types'
 import { cloneObjects, clonePage, makeImage, makePage } from '../engine/factory'
 import { fillImage } from '../engine/crop'
 import { boxOf, hitObject, unionBox } from '../engine/geometry'
-import { magicResize } from '../engine/resize'
+import { magicResize, pageInSize } from '../engine/resize'
+import { frameOf, sizeOf, slideCount, type PageSize } from '../engine/size'
 import { uid } from '../lib/util'
 import { findPage, useDoc } from './documentStore'
 import { useUI } from './uiStore'
 
 const ui = () => useUI.getState()
 export const currentPage = (): Page => findPage(useDoc.getState().doc!, ui().pageId)
+export const pageSize = (): PageSize => sizeOf(useDoc.getState().doc!, currentPage())
 export const selected = (): DesignObject[] => { const s = new Set(ui().sel); return currentPage().objects.filter((o) => s.has(o.id)) }
 
 export type Patch = Record<string, unknown>
@@ -21,8 +23,10 @@ export function patchObjects(ids: string[], p: Patch | ((o: DesignObject) => Pat
   }, tag && `${tag}:${ids.join()}`)
 }
 export const patchSelected = (p: Patch | ((o: DesignObject) => Patch), tag?: string) => patchObjects(ui().sel, p, tag)
+/** Ganti isi beberapa halaman sekaligus dalam satu langkah Undo. */
+export const replacePages = (pages: Page[]) => useDoc.getState().edit((d) => { for (const p of pages) { const i = d.pages.findIndex((x) => x.id === p.id); if (i >= 0) d.pages[i] = p } })
 
-const editPage = (fn: (p: Page) => void, tag?: string) => { const id = currentPage().id; useDoc.getState().edit((d) => fn(findPage(d, id)), tag) }
+export const editPage = (fn: (p: Page) => void, tag?: string) => { const id = currentPage().id; useDoc.getState().edit((d) => fn(findPage(d, id)), tag) }
 
 /** Seleksi selalu mencakup seluruh anggota grup. */
 export function expandGroups(ids: string[]): string[] {
@@ -32,10 +36,18 @@ export function expandGroups(ids: string[]): string[] {
 }
 export const select = (ids: string[]) => ui().set({ sel: expandGroups(ids), editingText: null, menu: null })
 
+/** Tempat elemen baru: tengah halaman, atau tengah slide yang sedang terlihat pada panorama. */
+function viewCenter() {
+  const { width, height, slideW } = pageSize(), { pan, zoom, viewport: v } = ui()
+  if (!slideW) return { x: width / 2, y: height / 2 }
+  const i = Math.min(width / slideW - 1, Math.max(0, Math.floor((v.w / 2 - pan.x) / zoom / slideW)))
+  return { x: (i + 0.5) * slideW, y: height / 2 }
+}
+
 export function addObjects(objs: DesignObject[], at?: { x: number; y: number }) {
-  const { width, height } = useDoc.getState().doc!
+  const at0 = viewCenter()
   const b = unionBox(objs.map(boxOf))
-  const dx = (at?.x ?? width / 2) - b.x - b.w / 2, dy = (at?.y ?? height / 2) - b.y - b.h / 2
+  const dx = (at?.x ?? at0.x) - b.x - b.w / 2, dy = (at?.y ?? at0.y) - b.y - b.h / 2
   const placed = objs.map((o) => ({ ...o, x: o.x + dx, y: o.y + dy }))
   editPage((p) => { p.objects.push(...placed) })
   ui().set({ sel: placed.map((o) => o.id), drawing: false, editingText: null })
@@ -54,7 +66,7 @@ export function insertImage(s: ImageSource, at?: { x: number; y: number }) {
     patchObjects([target.id], { ...fillImage(target, s.src, s.w, s.h), name: s.name })
     return select([target.id])
   }
-  const { width, height } = useDoc.getState().doc!
+  const { width, height } = frameOf(pageSize())
   const k = Math.min((width * 0.6) / s.w, (height * 0.6) / s.h)
   addObjects([makeImage(s.src, s.w, s.h, { name: s.name, width: s.w * k, height: s.h * k })], at)
 }
@@ -69,7 +81,7 @@ export function removeSelected() {
 export function duplicateSelected() {
   const objs = selected()
   if (!objs.length) return
-  const d = Math.round(useDoc.getState().doc!.width * 0.02)
+  const d = Math.round(frameOf(pageSize()).width * 0.02)
   const copies = cloneObjects(objs, d, d).map((o) => ({ ...o, locked: false }))
   editPage((p) => { p.objects.push(...copies) })
   ui().set({ sel: copies.map((o) => o.id) })
@@ -123,12 +135,15 @@ export function reorder(to: 'front' | 'back' | 'forward' | 'backward') {
 export type Edge = 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom'
 /** Satu elemen/grup diratakan ke halaman; beberapa elemen diratakan satu sama lain. */
 export function align(edge: Edge) {
-  const { width, height } = useDoc.getState().doc!
+  const { width, height, slideW } = pageSize()
   const objs = selected().filter((o) => !o.locked)
   if (!objs.length) return
   const units = new Map<string, DesignObject[]>()
   for (const o of objs) { const k = o.groupId ?? o.id; units.set(k, [...(units.get(k) ?? []), o]) }
-  const ref = units.size > 1 ? unionBox(objs.map(boxOf)) : { x: 0, y: 0, w: width, h: height }
+  const all = unionBox(objs.map(boxOf))
+  // Pada panorama, satu elemen diratakan ke slide tempat pusatnya berada
+  const slide = slideW && all.w <= slideW ? Math.min(width / slideW - 1, Math.max(0, Math.floor((all.x + all.w / 2) / slideW))) : null
+  const ref = units.size > 1 ? all : slide === null ? { x: 0, y: 0, w: width, h: height } : { x: slide * slideW!, y: 0, w: slideW!, h: height }
   const moved = new Map<string, Patch>()
   for (const u of units.values()) {
     const b = unionBox(u.map(boxOf))
@@ -150,7 +165,7 @@ const STYLE: Record<DesignObject['type'], string[]> = {
   line: ['stroke', 'strokeWidth', 'dash', 'startArrow', 'endArrow'],
   icon: ['color', 'strokeWidth', 'filled'],
   draw: ['stroke', 'strokeWidth'],
-  image: ['cornerRadius', 'stroke', 'strokeWidth', 'colorGradeConfig'],
+  image: ['cornerRadius', 'stroke', 'strokeWidth', 'gradeParams'],
 }
 export const mainColor = (o: DesignObject): string | null =>
   o.type === 'text' || o.type === 'icon' ? o.color : o.type === 'shape' ? (o.fill.kind === 'solid' ? o.fill.color : o.fill.from) : o.type === 'image' ? null : o.stroke
@@ -175,9 +190,9 @@ export function pasteStyle() {
 }
 
 // ---- Halaman ----
-export const goPage = (pageId: string) => ui().set({ pageId, sel: [], editingText: null, cropping: null })
+export const goPage = (pageId: string) => ui().set({ pageId, sel: [], editingText: null, cropping: null, fitMode: true })
 export function addPage() {
-  const cur = currentPage().id, page = makePage()
+  const { id: cur, width, height, slideW } = currentPage(), page = makePage({ width, height, slideW })
   useDoc.getState().edit((d) => { d.pages.splice(d.pages.findIndex((p) => p.id === cur) + 1, 0, page) })
   goPage(page.id)
 }
@@ -202,29 +217,79 @@ export const setBackground = (bg: Fill | null, tag?: string) => editPage((p) => 
 export function imageToBackground() {
   const o = selected()[0]
   if (o?.type !== 'image' || !o.originalSrc) return
-  const { width, height } = useDoc.getState().doc!
-  const full: ImageObj = { ...o, x: 0, y: 0, width, height, rotation: 0, mask: 'none', cornerRadius: 0, strokeWidth: 0, shadow: undefined, groupId: undefined, isFrame: false }
+  const { width, height } = pageSize()
+  const full: ImageObj = { ...o, x: 0, y: 0, width, height, rotation: 0, mask: 'none', cornerRadius: 0, strokeWidth: 0, shadow: undefined, groupId: undefined, isFrame: false, maskSrc: undefined, followId: undefined }
   const fit = fillImage(full, o.originalSrc, o.naturalW, o.naturalH)
   editPage((p) => { p.objects = [{ ...full, ...fit }, ...p.objects.filter((x) => x.id !== o.id)] })
 }
 
 // ---- Color grading ----
-export const setGrade = (ids: string[], fn: (c: ColorGradeConfig | null) => ColorGradeConfig | null, tag?: string) =>
-  patchObjects(ids, (o) => (o.type === 'image' ? { colorGradeConfig: fn(o.colorGradeConfig) } : {}), tag)
+export const setGrade = (ids: string[], fn: (c: GradeParams | null) => GradeParams | null, tag?: string) =>
+  patchObjects(ids, (o) => (o.type === 'image' ? { gradeParams: fn(o.gradeParams) } : {}), tag)
 
-export function gradeAll(config: ColorGradeConfig, scope: 'page' | 'project'): number {
+export function gradeAll(config: GradeParams, scope: 'page' | 'project'): number {
   const pid = currentPage().id
   let n = 0
   useDoc.getState().edit((d) => {
     for (const p of d.pages) if (scope === 'project' || p.id === pid) for (const o of p.objects) {
-      if (o.type === 'image' && o.originalSrc) { o.colorGradeConfig = structuredClone(config); n++ }
+      if (o.type === 'image' && o.originalSrc) { o.gradeParams = structuredClone(config); n++ }
     }
   })
   return n
 }
 
-export function resizeDoc(w: number, h: number) {
-  const r = magicResize(useDoc.getState().doc!, w, h)
-  useDoc.getState().edit((d) => { d.width = r.width; d.height = r.height; d.pages = r.pages })
+/** Ganti ukuran: halaman berukuran sendiri (panorama, hasil cascade) hanya mengubah dirinya. w x h = satu slide. */
+export function resizeCurrent(w: number, h: number) {
+  const doc = useDoc.getState().doc!, page = currentPage()
+  useDoc.getState().edit((d) => {
+    if (page.width) d.pages[d.pages.findIndex((p) => p.id === page.id)] = pageInSize(doc, page, w, h)
+    else { const r = magicResize(doc, w, h); d.width = r.width; d.height = r.height; d.pages = r.pages }
+  })
   ui().set({ fitMode: true, cropping: null, editingText: null })
+}
+
+/** Smart Cascade Resize: halaman aktif digandakan ke beberapa rasio sebagai halaman baru yang tetap bisa diedit. */
+export function cascade(sizes: { name: string; w: number; h: number }[]) {
+  const doc = useDoc.getState().doc!, page = currentPage()
+  const copies = sizes.map((s) => ({ ...pageInSize(doc, clonePage(page), s.w, s.h), name: s.name }))
+  if (!copies.length) return
+  useDoc.getState().edit((d) => { d.pages.splice(d.pages.findIndex((p) => p.id === page.id) + 1, 0, ...copies) })
+  goPage(copies[0].id)
+}
+
+// ---- Seamless Carousel ----
+export const MAX_SLIDES = 20
+export function addPanorama(w: number, h: number, slides: number) {
+  const page = makePage({ width: w * slides, height: h, slideW: w })
+  useDoc.getState().edit((d) => {
+    // Proyek yang masih kosong langsung menjadi panorama
+    if (d.pages.length === 1 && !d.pages[0].objects.length) { d.width = w; d.height = h; d.pages = [page]; return }
+    d.pages.splice(d.pages.findIndex((p) => p.id === currentPage().id) + 1, 0, page)
+  })
+  goPage(page.id)
+}
+
+export function setSlides(n: number) {
+  const { slideW, width } = pageSize(), have = slideCount(pageSize()), next = Math.min(MAX_SLIDES, Math.max(2, n))
+  if (!slideW || next === have) return
+  const limit = slideW * next
+  editPage((p) => {
+    p.width = limit
+    // Latar yang membentang sampai ujung panorama ikut memanjang
+    for (const o of p.objects) if (next > have && !o.rotation && !o.locked && (o.type === 'shape' && o.shape === 'rect') && o.x <= slideW * 0.01 && o.x + o.width >= width * 0.99) o.width += limit - width
+    if (next < have) p.objects = p.objects.filter((o) => boxOf(o).x < limit - 1)
+  })
+  ui().set({ fitMode: true, sel: ui().sel.filter((id) => currentPage().objects.some((o) => o.id === id)) })
+}
+
+/** Pindah mode: ke halaman pertama jenis itu, atau buat baru bila belum ada. */
+export function switchMode(mode: 'design' | 'carousel') {
+  const d = useDoc.getState().doc!, now = currentPage().slideW ? 'carousel' : 'design'
+  if (now === mode) return
+  const found = d.pages.find((p) => !!p.slideW === (mode === 'carousel'))
+  if (found) return goPage(found.id)
+  if (mode === 'carousel') return ui().set({ modal: 'carousel' })
+  const page = makePage()
+  useDoc.getState().edit((x) => { x.pages.push(page) })
+  goPage(page.id)
 }

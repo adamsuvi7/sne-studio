@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { applyGrade, bakeLut } from './color/ColorGradingEngine'
-import { computeStats, extractPalette, hexToLab, labToHex } from './color/lab'
-import { newGrade, type ColorGradeConfig } from './color/types'
+import { applyGradeCpu, bakeLut, decodeInput, LUT_SIZE, toCube } from './engines/colorGrading/lut'
+import { computeStats, extractPalette, hexToLab, labToHex } from './engines/colorGrading/lab'
+import { INPUTS, newGrade, STOCKS, upgradeGrade, type GradeParams } from './engines/colorGrading/types'
 import { coverCrop, refitCrop } from './engine/crop'
 import { makeDoc, makeImage, makePage, makeShape, makeText } from './engine/factory'
 import { magicResize } from './engine/resize'
@@ -11,7 +11,7 @@ import { buildPdf } from './export/pdf'
 import { parseProject } from './export/project'
 import { useDoc } from './stores/documentStore'
 
-const FULL = { vignette: 0, grain: 0, crop: { x: 0, y: 0, w: 1, h: 1 } }
+const FULL = { x: 0, y: 0, w: 1, h: 1 }
 /** Foto uji: gradasi gelap-terang dengan tint tertentu */
 function photo(tr: number, tg: number, tb: number, lo: number, hi: number, n = 64) {
   const d = new Uint8ClampedArray(n * n * 4)
@@ -21,9 +21,9 @@ function photo(tr: number, tg: number, tb: number, lo: number, hi: number, n = 6
   }
   return d
 }
-const grade = (src: Uint8ClampedArray, cfg: ColorGradeConfig, n = 64) => {
+const grade = (src: Uint8ClampedArray, cfg: GradeParams, n = 64) => {
   const out = new Uint8ClampedArray(src)
-  applyGrade(out, n, n, bakeLut(computeStats(src), cfg), FULL)
+  applyGradeCpu(out, n, n, bakeLut(computeStats(src), cfg), cfg, FULL)
   return out
 }
 
@@ -40,19 +40,19 @@ describe('color grading', () => {
     const out = grade(cool, newGrade())
     expect(Math.max(...out.map((v, i) => Math.abs(v - cool[i])))).toBeLessThanOrEqual(2)
   })
-  it.each(['reinhard', 'tonal'] as const)('%s memindahkan statistik ke referensi', (method) => {
-    const before = computeStats(cool), after = computeStats(grade(cool, { ...newGrade(), method, reference: ref }))
+  it.each([0, 100])('split tone %i: statistik pindah ke referensi', (split) => {
+    const before = computeStats(cool), after = computeStats(grade(cool, { ...newGrade(), match: { color: 100, tone: 100, split }, reference: ref }))
     for (const k of [0, 1, 2]) expect(Math.abs(after.mean[k] - ref.stats.mean[k])).toBeLessThan(Math.max(3, Math.abs(before.mean[k] - ref.stats.mean[k]) * 0.25))
   })
   it('intensity 0 = asli, 50 = di tengah', () => {
-    expect(grade(cool, { ...newGrade(), reference: ref, intensity: 0 })).toEqual(grade(cool, newGrade()))
+    expect(grade(cool, { ...newGrade(), reference: ref, intensity: 0 })).toEqual(cool)
     const b = (c: Uint8ClampedArray) => computeStats(c).mean[2]
     const half = b(grade(cool, { ...newGrade(), reference: ref, intensity: 50 }))
     expect(half).toBeGreaterThan(b(cool) + 5)
     expect(half).toBeLessThan(ref.stats.mean[2] - 5)
   })
-  it('preserve luminance menjaga L*', () => {
-    const out = computeStats(grade(cool, { ...newGrade(), reference: ref, preserveLuminance: true }))
+  it('tonal 0 menjaga L*', () => {
+    const out = computeStats(grade(cool, { ...newGrade(), reference: ref, match: { color: 100, tone: 0, split: 100 } }))
     expect(Math.abs(out.mean[0] - computeStats(cool).mean[0])).toBeLessThan(1.5)
   })
   it('penyesuaian bergerak ke arah yang benar', () => {
@@ -66,9 +66,51 @@ describe('color grading', () => {
   })
   it('vignette menggelapkan sudut, bukan tengah', () => {
     const d = new Uint8ClampedArray(64 * 64 * 4).fill(200)
-    applyGrade(d, 64, 64, bakeLut(computeStats(d), newGrade()), { ...FULL, vignette: 100 })
+    const g = newGrade()
+    applyGradeCpu(d, 64, 64, bakeLut(computeStats(d), g), { ...g, film: { ...g.film, vignette: 100 } }, FULL)
     expect(d[(32 * 64 + 32) * 4]).toBeGreaterThan(195)
     expect(d[0]).toBeLessThan(80)
+  })
+  it('profil log: abu-abu 18% kembali ke 18% linear, hitam tetap gelap', () => {
+    const grey = { slog3: 420 / 1023, applelog: 0.488, dlogm: 0.3988 }
+    for (const [k, v] of Object.entries(grey)) {
+      const p = k as (typeof INPUTS)[number]
+      expect(decodeInput(p, v, v, v)[1]).toBeCloseTo(0.18, 1)
+      expect(decodeInput(p, 0.05, 0.05, 0.05)[1]).toBeLessThan(0.02)
+      expect(decodeInput(p, 1, 1, 1)[1]).toBeLessThanOrEqual(1)
+    }
+  })
+  it('setiap film stock dan profil input menghasilkan LUT yang sah; noir tanpa warna', () => {
+    const s = computeStats(cool)
+    for (const stock of STOCKS) for (const input of INPUTS) {
+      const lut = bakeLut(s, { ...newGrade(), input, film: { ...newGrade().film, stock } })
+      expect(lut.every((v) => v >= 0 && v <= 1)).toBe(true)
+      if (stock === 'noir') for (let i = 0; i < lut.length; i += 300) expect(Math.abs(lut[i] - lut[i + 2])).toBeLessThan(0.01)
+    }
+  })
+  it('skin protection menahan pergeseran warna kulit, bukan warna lain', () => {
+    const cell = (skin: number, r: number, g: number, b: number) => {
+      const lut = bakeLut(computeStats(cool), { ...newGrade(), skin, adjust: { ...newGrade().adjust, tint: 100 } })
+      return [...lut.slice((r + g * LUT_SIZE + b * LUT_SIZE ** 2) * 3)].slice(0, 3)
+    }
+    const move = (a: number[], b: number[]) => Math.hypot(...a.map((v, i) => v - b[i]))
+    const face = [26, 19, 15].map((v) => v / 32), sky = [8, 14, 26].map((v) => v / 32)
+    expect(move(cell(100, 26, 19, 15), face)).toBeLessThan(move(cell(0, 26, 19, 15), face) * 0.4)
+    expect(move(cell(100, 8, 14, 26), sky)).toBeCloseTo(move(cell(0, 8, 14, 26), sky), 3)
+  })
+  it('.cube: urutan merah tercepat dan Master Blend ikut', () => {
+    const rows = (k: number) => toCube(bakeLut(computeStats(cool), newGrade()), 'a"b', k).trim().split('\n')
+    expect(rows(1)).toHaveLength(4 + LUT_SIZE ** 3)
+    expect(rows(1)[0]).toBe('TITLE "ab"')
+    expect(rows(0)[5]).toBe('0.031250 0.000000 0.000000')
+    expect(rows(1)[5].split(' ').map(Number)[0]).toBeCloseTo(1 / 32, 1)
+  })
+  it('grading versi lama dibaca tanpa kehilangan nilai, dan aman diulang', () => {
+    const old = { reference: ref, method: 'reinhard', intensity: 70, preserveLuminance: true, adjust: { exposure: 12, vignette: 30, grain: 5 } }
+    const g = upgradeGrade(old)!
+    expect(g).toMatchObject({ intensity: 100, match: { color: 70, tone: 0, split: 0 }, adjust: { exposure: 12, whites: 0 }, film: { vignette: 30, grain: 5 } })
+    expect(upgradeGrade(g)).toEqual(g)
+    expect(upgradeGrade(null)).toBeNull()
   })
   it('palet menemukan warna dominan', () => {
     const d = new Uint8ClampedArray(400 * 4)

@@ -4,7 +4,7 @@ import type Konva from 'konva'
 import type { DesignObject, ImageObj } from '../types'
 import { useUI } from '../stores/uiStore'
 import { drawObject, type Drawable } from './draw'
-import { useGraded, useOriginal } from './useObjectImage'
+import { useGraded, useMasked, useOriginal } from './useObjectImage'
 
 export const nodes = new Map<string, Konva.Shape>()
 
@@ -30,8 +30,9 @@ function Base({ o, img, before, split }: { o: DesignObject; img: Drawable | null
 }
 
 function ImageNode({ o }: { o: ImageObj }) {
-  const graded = useGraded(o), original = useOriginal(o.originalSrc)
-  const active = useUI((s) => s.sel.includes(o.id))
+  const graded = useGraded(o), original = useMasked(useOriginal(o.originalSrc), o.maskSrc)
+  // Potongan subjek ikut Compare dan Before/After foto induknya
+  const active = useUI((s) => s.sel.includes(o.followId ?? o.id))
   const comparing = useUI((s) => s.comparing), split = useUI((s) => s.split)
   return <Base o={o} img={active && comparing ? original : graded} before={original} split={active ? split : null} />
 }

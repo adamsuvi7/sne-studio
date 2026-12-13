@@ -1,6 +1,7 @@
 import type { DesignObject, Fill, ImageObj, Page, TemplateDef, TextObj } from '../types'
 import { makeFrame, makeImage, makeLine, makePage, makeShape, makeText } from '../engine/factory'
 import { coverCrop } from '../engine/crop'
+import { newGrade } from '../engines/colorGrading/types'
 
 // Template = data JSON berskema TemplateDef. Fungsi pendek di bawah hanya menyingkat penulisan objeknya.
 const INK = '#0A0A0A', PAPER = '#FAFAFA', STONE = '#E7E5E1', GREY = '#A1A1AA'
@@ -22,10 +23,38 @@ const pic = (s: keyof typeof SAMPLES, x: number, y: number, width: number, heigh
 const page = (background: string | Fill, ...objects: DesignObject[]): Page => makePage({ background: typeof background === 'string' ? solid(background) : background, objects })
 const tpl = (id: string, name: string, category: string, width: number, height: number, ...pages: Page[]): TemplateDef => ({ id, name, category, width, height, pages })
 
-const POST = 'Instagram Post', STORY = 'Story / Reels', A4 = 'Poster A4', YT = 'YouTube Thumbnail', DECK = 'Presentation 16:9', CARD = 'Business Card'
-export const CATEGORIES = [POST, STORY, A4, YT, DECK, CARD]
+const POST = 'Instagram Post', STORY = 'Story / Reels', A4 = 'Poster A4', YT = 'YouTube Thumbnail', DECK = 'Presentation 16:9', CARD = 'Business Card', CAROUSEL = 'Seamless Carousel'
+export const CATEGORIES = [CAROUSEL, POST, STORY, A4, YT, DECK, CARD]
+/** Satu kanvas panorama yang dipotong menjadi beberapa slide. */
+const pano = (slides: number, w: number, h: number, background: string, ...objects: DesignObject[]): Page => ({ ...page(background, ...objects), width: w * slides, height: h, slideW: w })
 
 export const STARTERS: TemplateDef[] = [
+  tpl('pano-trip', 'Panorama Perjalanan', CAROUSEL, 1080, 1350, pano(3, 1080, 1350, STONE,
+    t('Tiga hari di kota tanpa rencana', 70, 60, 3100, 190, { fontFamily: 'Instrument Serif', color: INK, lineHeight: 1 }),
+    pic('cafe', 70, 330, 760, 950),
+    pic('night', 905, 460, 720, 690),
+    pic('latte', 1700, 330, 830, 500, { mask: 'arch' }),
+    t('Hari pertama habis untuk mencari kopi.', 1150, 1180, 460, 40, { color: INK, lineHeight: 1.3 }),
+    box(1700, 870, 1470, 3, INK),
+    t('Geser pelan-pelan.\nFotonya menyambung.', 1700, 910, 440, 56, { fontFamily: 'Instrument Serif', color: INK, lineHeight: 1.1 }),
+    pic('gym', 2610, 330, 560, 500),
+    t('Simpan dulu, berangkat nanti.', 2610, 910, 560, 44, { bold: true, color: INK, lineHeight: 1.25 }),
+  )),
+  tpl('pano-steps', 'Lima Langkah', CAROUSEL, 1080, 1350, pano(5, 1080, 1350, INK,
+    makeLine({ x: 0, y: 800, width: 5400, stroke: '#3F3F46', strokeWidth: 4, name: 'Garis waktu' }),
+    t('Dari ide\nke unggahan', 80, 220, 920, 168, { fontFamily: 'Anton', color: PAPER, lineHeight: 1.1 }),
+    t('Empat langkah yang kami pakai setiap minggu', 80, 900, 760, 48, { color: GREY, lineHeight: 1.35 }),
+    ...(['Pilih satu pesan', 'Ambil foto dulu', 'Samakan warnanya', 'Unggah, lalu catat'] as const).flatMap((h, i) => {
+      const x = 1080 * (i + 1)
+      return [
+        oval(x + 80, 776, 72, PAPER),
+        t(String(i + 1), x + 80, 789, 72, 40, { bold: true, color: INK, align: 'center' }),
+        t(h, x + 80, 320, 900, 116, { fontFamily: 'Anton', color: PAPER, lineHeight: 1.15 }),
+        t('Ganti kalimat ini dengan penjelasan singkat untuk pembaca.', x + 80, 920, 820, 44, { color: GREY, lineHeight: 1.4 }),
+      ]
+    }),
+    pic('latte', 740, 1080, 680, 230, { mask: 'rounded' }),
+  )),
   tpl('quote', 'Kutipan Editorial', POST, 1080, 1080, page(STONE,
     t('“', 84, 60, 300, 320, { fontFamily: 'Playfair Display', color: INK, lineHeight: 1 }),
     t('Yang sederhana\nsering paling sulit\ndilupakan.', 96, 356, 900, 108, { fontFamily: 'Playfair Display', color: INK, lineHeight: 1.12 }),
@@ -91,7 +120,7 @@ export const STARTERS: TemplateDef[] = [
   tpl('yt-split', 'Sebelum dan Sesudah', YT, 1280, 720, page(INK,
     pic('cafe', 0, 0, 634, 720),
     pic('cafe', 646, 0, 634, 720, {
-      colorGradeConfig: { reference: null, method: 'tonal', intensity: 100, preserveLuminance: false, adjust: { exposure: 4, contrast: 45, highlights: -15, shadows: -20, temperature: 45, tint: 6, saturation: 12, vibrance: 25, fade: 12, vignette: 35, grain: 15 } },
+      gradeParams: { ...newGrade(), adjust: { ...newGrade().adjust, exposure: 4, contrast: 45, highlights: -15, shadows: -20, temperature: 45, tint: 6, saturation: 12, vibrance: 25, fade: 12 }, film: { ...newGrade().film, vignette: 35, grain: 15, halation: 30 } },
     }),
     box(250, 548, 780, 130, PAPER, 65),
     t('Warnai foto 1 menit', 250, 572, 780, 70, { bold: true, color: INK, align: 'center' }),

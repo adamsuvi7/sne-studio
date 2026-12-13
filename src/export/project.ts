@@ -14,7 +14,7 @@ const toDataUrl = (b: Blob) => new Promise<string>((res, rej) => {
 
 /** File .cravto.json mandiri: dokumen + semua foto asli yang dipakai. */
 export async function packProject(doc: DesignDoc): Promise<Blob> {
-  const used = new Set(doc.pages.flatMap((p) => p.objects.flatMap((o) => (o.type === 'image' && o.originalSrc?.startsWith('asset:') ? [o.originalSrc.slice(6)] : []))))
+  const used = new Set(doc.pages.flatMap((p) => p.objects.flatMap((o) => (o.type === 'image' ? [o.originalSrc, o.maskSrc].flatMap((s) => (s?.startsWith('asset:') ? [s.slice(6)] : [])) : []))))
   const assets: PackedAsset[] = []
   for (const a of useAssets.getState().assets) {
     if (used.has(a.id)) assets.push({ id: a.id, name: a.name, kind: a.kind, width: a.width, height: a.height, data: await toDataUrl(a.blob) })
@@ -38,6 +38,10 @@ export function parseProject(text: string): ProjectFile {
   const ids = new Set(f.assets.map((a) => a.id))
   for (const p of d.pages) {
     if (typeof p?.id !== 'string' || !Array.isArray(p.objects)) throw bad('halaman')
+    const own = [p.width, p.height, p.slideW].filter((v) => v !== undefined)
+    if (!own.every((v) => num(v, 1, 100_000))) throw bad('ukuran halaman')
+    // Panorama: lebarnya harus kelipatan bulat slide, kalau tidak potongannya meleset
+    if (p.slideW && (!p.width || !p.height || p.width / p.slideW > 40 || !Number.isInteger(p.width / p.slideW))) throw bad('ukuran slide')
     for (const o of p.objects) {
       if (!TYPES.has(o?.type) || typeof o.id !== 'string' || ![o.x, o.y, o.rotation].every((v) => num(v)) || ![o.width, o.height].every((v) => num(v, 0))) throw bad('elemen')
       if (o.type === 'text' && (typeof o.text !== 'string' || typeof o.fontFamily !== 'string' || !num(o.fontSize, 0.1, 10000))) throw bad('teks')
@@ -45,9 +49,8 @@ export function parseProject(text: string): ProjectFile {
       if (o.type === 'shape' && !o.fill) throw bad('warna bentuk')
       if (o.type === 'image') {
         if (!o.crop || ![o.crop.x, o.crop.y, o.crop.w, o.crop.h].every((v) => num(v, -0.01, 1.01))) throw bad('potongan foto')
-        const s = o.originalSrc
         // Hanya foto di dalam file atau contoh bawaan: URL luar akan membocorkan siapa yang membuka file ini
-        if (s !== null && !(typeof s === 'string' && ((s.startsWith('asset:') && ids.has(s.slice(6))) || /^\/samples\/[\w-]+\.jpg$/.test(s)))) throw bad('sumber foto')
+        for (const s of [o.originalSrc, o.maskSrc ?? null]) if (s !== null && !(typeof s === 'string' && ((s.startsWith('asset:') && ids.has(s.slice(6))) || /^\/samples\/[\w-]+\.jpg$/.test(s)))) throw bad('sumber foto')
       }
     }
   }
@@ -62,7 +65,7 @@ export async function unpackProject(text: string): Promise<DesignDoc> {
     if (have.has(a.id)) continue
     if (!/^data:image\//.test(a.data)) throw new Error('File proyek tidak valid: foto')
     const blob = await (await fetch(a.data)).blob()
-    await store.addRecord({ id: a.id, name: String(a.name), kind: a.kind === 'logo' ? 'logo' : 'image', width: a.width, height: a.height, blob, addedAt: Date.now() })
+    await store.addRecord({ id: a.id, name: String(a.name), kind: a.kind === 'logo' || a.kind === 'mask' ? a.kind : 'image', width: a.width, height: a.height, blob, addedAt: Date.now() })
   }
   return { ...f.doc, id: uid(), updatedAt: Date.now() }
 }

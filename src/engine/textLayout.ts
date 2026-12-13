@@ -72,3 +72,13 @@ export function naturalWidth(o: TextObj): number {
   setFont(ctx, o)
   return Math.max(...o.text.split('\n').map((l) => ctx.measureText(l).width))
 }
+
+/** Kecilkan huruf sampai teks muat di tinggi `maxH` dan tidak ada kata yang terpotong. Tidak pernah membesarkan. */
+export function fitFont(o: TextObj, maxH: number, height = (t: TextObj) => layoutText(t).height, word = longestWord): number {
+  const fits = (fontSize: number) => { const t = { ...o, fontSize }; return height(t) <= maxH * 1.01 && word(t) <= o.width + 0.5 }
+  if (fits(o.fontSize)) return o.fontSize
+  let lo = o.fontSize * 0.2, hi = o.fontSize
+  for (let i = 0; i < 14; i++) { const m = (lo + hi) / 2; if (fits(m)) lo = m; else hi = m }
+  return Math.floor(lo * 10) / 10
+}
+const longestWord = (o: TextObj) => naturalWidth({ ...o, text: o.text.split(/\s+/).join('\n') })

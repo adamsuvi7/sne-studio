@@ -15,7 +15,7 @@
     box.setAttribute("role", "status");
     box.style.cssText = "position:fixed;left:50%;top:68px;transform:translateX(-50%);z-index:85;width:min(92vw,380px);background:var(--surface,#fff);border:1px solid var(--border,#E7E7E4);border-radius:14px;box-shadow:0 12px 32px rgba(0,0,0,.14);padding:12px 14px;display:none;font-size:12.5px;color:var(--ink,#171717)";
     box.innerHTML = '<div style="display:flex;align-items:center;gap:8px"><b id="vConvTitle" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Mengonversi video…</b><button id="vConvCancel" type="button" class="sne-btn-secondary" style="height:28px;padding:0 10px;font-size:12px">Batal</button></div>' +
-      '<div style="height:6px;border-radius:99px;background:var(--surface-high,#ECECE9);margin:9px 0 6px;overflow:hidden"><div id="vConvBar" style="height:100%;width:0;background:var(--primary,#B42318);transition:width .2s"></div></div>' +
+      '<div style="height:6px;border-radius:99px;background:var(--surface-high,#ECECE9);margin:9px 0 6px;overflow:hidden"><div id="vConvBar" style="height:100%;width:0;background:var(--primary);transition:width .2s"></div></div>' +
       '<div id="vConvDetail" style="color:var(--ink-muted,#737373)"></div>';
     document.body.appendChild(box);
     box.querySelector("#vConvCancel").onclick = cancel;

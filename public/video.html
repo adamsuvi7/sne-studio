@@ -9,31 +9,27 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script>document.documentElement.dataset.theme = localStorage.getItem("cravto-theme") || "dark"</script>
   <style>
+    /* Token warna sama dengan Cravto Studio (src/styles.css), tema mengikuti pilihan di sana */
     :root {
+      color-scheme: dark;
+      --primary: #FFFFFF; --primary-hover: #E4E4E7; --primary-pressed: #D4D4D8; --on-primary: #0A0A0A; --primary-light: #2A2A2A;
+      --secondary: #4CB782; --err: #FF6369;
+      --bg: #0A0A0A; --surface: #161616; --surface-low: #1F1F1F; --surface-mid: #111111; --surface-high: #2A2A2A;
+      --ink: #FAFAFA; --ink-secondary: #A1A1AA; --ink-muted: #A1A1AA;
+      --border: #262626; --border-control: #333333; --border-strong: #52525B;
+      --stage: #0A0A0A; --tl-bg: #111111;
+      --clip-main: #2F6FDB; --clip-overlay: #7C4DDB; --clip-text: #C2410C; --clip-audio: #177245;
+    }
+    :root[data-theme='light'] {
       color-scheme: light;
-      --primary: #B42318;
-      --primary-hover: #9F1F16;
-      --primary-pressed: #8C1B14;
-      --primary-light: #FBEAE8;
-      --secondary: #177245;
-      --bg: #F3F3F0;
-      --surface: #FFFFFF;
-      --surface-low: #F7F7F5;
-      --surface-mid: #F3F3F0;
-      --surface-high: #ECECE9;
-      --ink: #171717;
-      --ink-secondary: #525252;
-      --ink-muted: #737373;
-      --border: #E7E7E4;
-      --border-control: #D2D2CE;
-      --border-strong: #A8A8A3;
-      --stage: #1C1C1B;
-      --tl-bg: #FAFAF8;
-      --clip-main: #2F6FDB;
-      --clip-overlay: #7C4DDB;
-      --clip-text: #C2410C;
-      --clip-audio: #177245;
+      --primary: #09090B; --primary-hover: #27272A; --primary-pressed: #3F3F46; --on-primary: #FFFFFF; --primary-light: #E4E4E7;
+      --secondary: #177245; --err: #C62A2F;
+      --bg: #F4F4F5; --surface: #FFFFFF; --surface-low: #F4F4F5; --surface-mid: #F4F4F5; --surface-high: #E4E4E7;
+      --ink: #09090B; --ink-secondary: #52525B; --ink-muted: #52525B;
+      --border: #E4E4E7; --border-control: #D4D4D8; --border-strong: #A1A1AA;
+      --stage: #18181B; --tl-bg: #FAFAFA;
     }
     * { box-sizing: border-box; }
     html, body { height: 100%; }
@@ -49,9 +45,9 @@
     .tabular-nums { font-variant-numeric: tabular-nums; }
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-track { background: transparent; }
-    ::-webkit-scrollbar-thumb { background: #D2D2CE; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb { background: var(--border-control); border-radius: 999px; }
 
-    .sne-btn-primary { background: var(--primary); color: #fff; font-weight: 600; border-radius: 12px; border: 1px solid var(--primary); transition: background-color .15s, transform .1s; }
+    .sne-btn-primary { background: var(--primary); color: var(--on-primary); font-weight: 600; border-radius: 12px; border: 1px solid var(--primary); transition: background-color .15s, transform .1s; }
     .sne-btn-primary:hover { background: var(--primary-hover); }
     .sne-btn-primary:active { background: var(--primary-pressed); transform: translateY(1px); }
     .sne-btn-primary:disabled { opacity: .55; cursor: not-allowed; }
@@ -59,14 +55,20 @@
     .sne-btn-secondary:hover { background: var(--surface-low); border-color: var(--border-strong); }
     .sne-btn-secondary.on, .sne-btn-secondary[aria-pressed="true"] { background: var(--primary-light); border-color: var(--primary); color: var(--primary); }
     .sne-btn-secondary:disabled { opacity: .45; cursor: not-allowed; }
-    .sne-btn-danger { background: var(--surface); color: var(--primary); font-weight: 600; border-radius: 12px; border: 1px solid var(--primary); }
+    .sne-btn-danger { background: var(--surface); color: var(--err); font-weight: 600; border-radius: 12px; border: 1px solid var(--err); }
     .sne-btn-danger:hover { background: var(--primary-light); }
     .sne-field { background: var(--surface); color: var(--ink); border: 1.5px solid var(--border-strong); border-radius: 12px; font-size: 14px; }
     .sne-field:focus { outline: none; border-color: var(--primary); }
     .sne-segmented { background: var(--surface-mid); border-radius: 999px; padding: 4px; border: 1px solid var(--border); }
     .sne-seg-item { border-radius: 999px; color: var(--ink-secondary); font-weight: 600; transition: background-color .15s, color .15s; }
     .sne-seg-item:hover { color: var(--ink); }
-    .sne-seg-item.active { background: var(--primary); color: #fff; }
+    .sne-seg-item.active { background: var(--primary); color: var(--on-primary); }
+    .vmodes { display: flex; padding: 3px; gap: 2px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-mid); flex-shrink: 0; }
+    .vmodes a { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 7px; font-size: 12.5px; font-weight: 600; color: var(--ink-secondary); white-space: nowrap; }
+    .vmodes a:hover { color: var(--ink); }
+    .vmodes a[aria-current] { background: var(--surface-high); color: var(--ink); }
+    .vmodes svg { width: 15px; height: 15px; }
+    @media (max-width: 1100px) { .vmodes span { display: none; } }
     .sne-card { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; }
     .sne-panel-low { background: var(--surface-low); border: 1px solid var(--border); border-radius: 14px; }
 
@@ -111,7 +113,7 @@
     .vtbtn { height: 34px; min-width: 34px; padding: 0 9px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; font-size: 12px; font-weight: 600; color: #EDEDEB; flex-shrink: 0; }
     .vtbtn:hover { background: rgb(255 255 255 / .1); }
     .vtbtn:disabled { opacity: .35; }
-    .vtbtn.on { background: rgb(180 35 24 / .9); color: #fff; }
+    .vtbtn.on { background: #fff; color: #0a0a0a; }
     .vtbtn svg { width: 18px; height: 18px; }
     .vplay { background: #fff; color: #111; width: 40px; height: 40px; border-radius: 999px; }
     .vplay:hover { background: #f1f1ef; }
@@ -125,13 +127,13 @@
     .vtool:hover { background: var(--surface-mid); color: var(--ink); }
     .vtool:disabled { opacity: .35; cursor: not-allowed; }
     .vtool.on, .vtool[aria-pressed="true"] { color: var(--primary); background: var(--primary-light); }
-    .vtool.rec { color: #fff; background: var(--primary); }
+    .vtool.rec { color: #fff; background: #D92D20; }
     #vZoom { width: 120px; flex: 0 0 auto; }
     .vsep { width: 1px; height: 18px; background: var(--border); margin: 0 4px; flex-shrink: 0; }
     .vtl-body { flex: 1; min-height: 0; display: flex; }
     #vTlHeads { width: 78px; flex-shrink: 0; border-right: 1px solid var(--border); background: var(--surface); position: relative; overflow: hidden; }
     .vth-top { height: 24px; border-bottom: 1px solid var(--border); }
-    .vth { display: flex; align-items: center; justify-content: center; gap: 1px; border-bottom: 1px dashed #E3E3DF; }
+    .vth { display: flex; align-items: center; justify-content: center; gap: 1px; border-bottom: 1px dashed var(--border); }
     .vth button { width: 24px; height: 24px; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center; color: var(--ink-muted); }
     .vth button:hover { background: var(--surface-mid); color: var(--ink); }
     .vth button.off { color: var(--primary); background: var(--primary-light); }
@@ -142,9 +144,9 @@
     #vTl { position: relative; flex: 1; min-height: 0; overflow: auto; touch-action: none; overscroll-behavior: contain; }
     #vTlInner { position: relative; min-height: 100%; }
     #vRuler { position: sticky; top: 0; left: 0; display: block; height: 24px; z-index: 6; background: var(--tl-bg); cursor: pointer; }
-    .vrow { position: relative; border-bottom: 1px dashed #E3E3DF; }
+    .vrow { position: relative; border-bottom: 1px dashed var(--border); }
     .vrow.main { background: rgb(47 111 219 / .04); }
-    .vrow.drop { background: rgb(180 35 24 / .07); }
+    .vrow.drop { background: rgb(127 127 127 / 0.15); }
     .vclip { position: absolute; top: 4px; bottom: 4px; border-radius: 8px; overflow: hidden; color: #fff; font-size: 10.5px; font-weight: 700; cursor: grab; user-select: none; -webkit-user-select: none; border: 2px solid transparent; background-color: var(--clip-main); background-repeat: repeat-x; background-size: auto 100%; }
     .vclip.k-overlay { background-color: var(--clip-overlay); }
     .vclip.k-text { background-color: var(--clip-text); }
@@ -162,12 +164,12 @@
     .vclip .hl::after, .vclip .hr::after { content: ""; width: 2px; height: 40%; background: #4a3a00; border-radius: 2px; }
     .vclip.sel .hl, .vclip.sel .hr { display: flex; }
     .vtrans { position: absolute; top: 50%; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 6px; background: #fff; border: 1.5px solid var(--border-strong); z-index: 4; display: flex; align-items: center; justify-content: center; cursor: pointer; }
-    .vtrans.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .vtrans.on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
     .vtrans svg { width: 12px; height: 12px; }
     #vPlayhead { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--primary); z-index: 7; pointer-events: none; }
     #vPlayhead::before { content: ""; position: absolute; top: 0; left: -6px; border: 7px solid transparent; border-top: 9px solid var(--primary); }
     .vmarker { position: absolute; top: 0; width: 2px; height: 24px; background: #F59E0B; z-index: 6; pointer-events: none; }
-    .vdrophint { position: absolute; top: 0; height: 0; border-radius: 8px; border: 2px dashed var(--primary); background: rgb(180 35 24 / .1); z-index: 8; pointer-events: none; display: none; }
+    .vdrophint { position: absolute; top: 0; height: 0; border-radius: 8px; border: 2px dashed var(--primary); background: rgb(127 127 127 / 0.18); z-index: 8; pointer-events: none; display: none; }
     .vghost { position: fixed; z-index: 95; width: 84px; height: 60px; border-radius: 10px; background: #333 center/cover no-repeat; box-shadow: 0 10px 28px rgb(0 0 0 / .35); pointer-events: none; transform: translate(-50%, -60%) rotate(-3deg); border: 2px solid #fff; opacity: .95; }
     .vghost span { position: absolute; left: 4px; right: 4px; bottom: 3px; font-size: 10px; font-weight: 700; color: #fff; text-shadow: 0 1px 2px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     body.mdrag, body.mdrag * { cursor: grabbing !important; user-select: none; }
@@ -181,7 +183,7 @@
     .vmedia .kind { position: absolute; left: 5px; top: 5px; font-size: 9.5px; font-weight: 700; color: #fff; background: rgb(0 0 0 / .5); padding: 1px 5px; border-radius: 6px; text-transform: uppercase; }
     .vmedia .acts { position: absolute; inset: auto 0 0 0; display: flex; gap: 4px; padding: 5px; background: linear-gradient(transparent, rgb(0 0 0 / .65)); }
     .vmedia .acts button { flex: 1; font-size: 10px; font-weight: 700; color: #fff; background: rgb(255 255 255 / .18); border-radius: 7px; padding: 4px 0; backdrop-filter: blur(4px); }
-    .vmedia .acts button:hover { background: var(--primary); }
+    .vmedia .acts button:hover { background: #fff; color: #0a0a0a; }
     .vgrid-btn { border-radius: 12px; border: 1px solid var(--border); background: var(--surface); padding: 8px 6px; font-size: 11px; font-weight: 600; color: var(--ink-secondary); text-align: center; display: flex; flex-direction: column; align-items: center; gap: 4px; }
     .vgrid-btn:hover { border-color: var(--border-strong); color: var(--ink); }
     .vgrid-btn.on { border-color: var(--primary); background: var(--primary-light); color: var(--primary); }
@@ -191,7 +193,7 @@
     .vtpl canvas { width: 100%; aspect-ratio: 9 / 16; border-radius: 9px; display: block; background: #2a2a28; }
     .vtpl span { font-size: 10.5px; font-weight: 700; color: var(--ink-secondary); padding: 0 2px 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .vexp-thumb { width: 44px; height: 44px; object-fit: cover; border-radius: 8px; flex-shrink: 0; background: #2a2a28; }
-    .vpro { font-size: 9px; font-weight: 800; color: #fff; background: linear-gradient(90deg, #B42318, #E8590C); border-radius: 5px; padding: 1px 4px; letter-spacing: .02em; }
+    .vpro { font-size: 9px; font-weight: 800; color: var(--on-primary); background: var(--primary); border-radius: 5px; padding: 1px 4px; letter-spacing: .02em; }
 
     /* ---------- Inspector ---------- */
     .vitabs { position: sticky; top: 0; z-index: 2; display: flex; gap: 2px; padding: 6px 8px 0; background: var(--surface); border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
@@ -212,7 +214,7 @@
     .vchips { display: flex; flex-wrap: wrap; gap: 5px; }
     .vchip { font-size: 11px; font-weight: 600; padding: 5px 9px; border-radius: 999px; border: 1px solid var(--border-control); background: var(--surface); color: var(--ink-secondary); }
     .vchip:hover { border-color: var(--border-strong); color: var(--ink); }
-    .vchip.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .vchip.on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
     .vcolor { width: 30px; height: 30px; border-radius: 9px; border: 1px solid var(--border-control); padding: 0; background: none; cursor: pointer; }
     .vswatch { width: 26px; height: 26px; border-radius: 8px; border: 1px solid rgb(0 0 0 / .15); }
     .vswatch.on { outline: 2px solid var(--primary); outline-offset: 2px; }
@@ -244,23 +246,30 @@
     .vpreset.on { border-color: var(--primary); background: var(--primary-light); }
     .vprog { height: 8px; border-radius: 999px; background: var(--surface-high); overflow: hidden; }
     .vprog > div { height: 100%; width: 0; background: var(--primary); transition: width .2s; }
-    .vdrop { position: fixed; inset: 0; z-index: 90; background: rgb(180 35 24 / .12); border: 3px dashed var(--primary); display: none; align-items: center; justify-content: center; font-weight: 800; color: var(--primary); font-size: 18px; pointer-events: none; }
+    .vdrop { position: fixed; inset: 0; z-index: 90; background: rgb(127 127 127 / 0.20); border: 3px dashed var(--primary); display: none; align-items: center; justify-content: center; font-weight: 800; color: var(--primary); font-size: 18px; pointer-events: none; }
     body.dragging .vdrop { display: flex; }
   </style>
 </head>
 <body>
   <div class="vshell">
     <!-- ================= HEADER ================= -->
-    <header class="bg-white border-b border-[#E7E7E4] px-2 sm:px-4 py-2 lg:py-0 flex items-center justify-between gap-2 z-30">
+    <header class="bg-[var(--surface)] border-b border-[var(--border)] px-2 sm:px-4 py-2 lg:py-0 flex items-center justify-between gap-2 z-30">
       <div class="flex items-center gap-2 min-w-0">
-        <a href="/" class="sne-btn-secondary h-9 px-2.5 text-xs flex items-center gap-1.5 shrink-0" title="Kembali ke Studio Foto">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m15 18-6-6 6-6"/></svg>
-          <span class="hidden sm:inline">Studio Foto</span>
-        </a>
-        <div class="w-9 h-9 rounded-full hidden sm:flex items-center justify-center font-extrabold text-xs shrink-0" style="background: var(--primary-light); color: var(--primary);">C</div>
+        <nav class="vmodes" aria-label="Mode kerja">
+          <a href="/" data-mode="design" title="Design Canvas"><svg fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M22 6H2M22 18H2M6 2v20M18 2v20"/></svg><span>Design Canvas</span></a>
+          <a href="/" data-mode="carousel" title="Seamless Carousel"><svg fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2 7v10M6 5v14"/><rect width="12" height="18" x="10" y="3" rx="2"/></svg><span>Seamless Carousel</span></a>
+          <a aria-current="page" title="Cravto Video"><svg fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.500-4c1.1-.3 2.2.3 2.5 1.300ZM6.200 5.300l3.100 3.900M12.400 3.400l3.100 4M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg><span>Cravto Video</span></a>
+        </nav>
+        <script>
+          // Kembali ke proyek yang tadi dibuka, di mode yang dipilih (dibaca src/App.tsx)
+          document.querySelectorAll(".vmodes [data-mode]").forEach((a) => {
+            a.href = "/" + (sessionStorage.getItem("cravto-project") || "");
+            a.addEventListener("click", () => sessionStorage.setItem("cravto-mode", a.dataset.mode));
+          });
+        </script>
         <div class="min-w-0 hidden md:block">
           <div class="font-extrabold text-sm leading-tight">Cravto Video</div>
-          <div id="vProjInfo" class="text-[11px] text-[#737373] truncate">Proyek tersimpan otomatis di perangkat ini</div>
+          <div id="vProjInfo" class="text-[11px] text-[var(--ink-muted)] truncate">Proyek tersimpan otomatis di perangkat ini</div>
         </div>
       </div>
       <div class="flex items-center gap-1.5 shrink-0">
@@ -275,8 +284,8 @@
     <!-- ================= MAIN: panel kiri | pratinjau | inspector ================= -->
     <main class="vmain">
       <!-- Panel kiri: aset & alat -->
-      <aside id="vLeft" class="vpanel lg:border-r border-[#E7E7E4]">
-        <div class="flex items-center justify-between gap-1 px-1.5 pt-1.5 pb-1 border-b border-[#E7E7E4]">
+      <aside id="vLeft" class="vpanel lg:border-r border-[var(--border)]">
+        <div class="flex items-center justify-between gap-1 px-1.5 pt-1.5 pb-1 border-b border-[var(--border)]">
           <nav id="vTabs" class="vtabs" role="tablist">
             <button type="button" class="vtab active" data-vtab="media" role="tab"><svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path stroke-linecap="round" stroke-linejoin="round" d="M4 15l4-4 4 4 3-3 5 5"/><circle cx="15.5" cy="9" r="1.3"/></svg><span>Media</span></button>
             <button type="button" class="vtab" data-vtab="tpl" role="tab"><svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path stroke-linecap="round" d="M7 8h10M9 12h6M8 16h8"/></svg><span>Template</span></button>
@@ -296,14 +305,14 @@
               <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14m-7-7h14"/></svg>
               Impor Video, Foto &amp; Audio
             </button>
-            <p class="text-[11px] text-[#737373] leading-relaxed">MP4, MOV, WebM, foto (termasuk HEIC iPhone), MP3/M4A/WAV. Video HEVC iPhone otomatis diubah ke H.264. Seret kartu ke timeline atau pratinjau (di HP: tahan lalu seret), atau ketuk untuk menaruh di posisi playhead.</p>
+            <p class="text-[11px] text-[var(--ink-muted)] leading-relaxed">MP4, MOV, WebM, foto (termasuk HEIC iPhone), MP3/M4A/WAV. Video HEVC iPhone otomatis diubah ke H.264. Seret kartu ke timeline atau pratinjau (di HP: tahan lalu seret), atau ketuk untuk menaruh di posisi playhead.</p>
             <div id="vMediaGrid" class="grid grid-cols-2 xl:grid-cols-3 gap-2"></div>
-            <div id="vMediaEmpty" class="sne-panel-low p-4 text-center text-xs text-[#737373]">Belum ada media. Impor video atau foto untuk mulai.</div>
+            <div id="vMediaEmpty" class="sne-panel-low p-4 text-center text-xs text-[var(--ink-muted)]">Belum ada media. Impor video atau foto untuk mulai.</div>
           </section>
 
           <!-- TEKS -->
           <section data-vpane="tpl" class="space-y-3 hidden">
-            <p class="text-[11px] text-[#737373] leading-relaxed">Tipografi Studio Foto + model khusus video. Ketuk untuk menambah di posisi playhead — template sebelumnya tetap ada. Setiap teks bisa diseret, diperbesar, dan diedit sendiri.</p>
+            <p class="text-[11px] text-[var(--ink-muted)] leading-relaxed">Tipografi Studio Foto + model khusus video. Ketuk untuk menambah di posisi playhead — template sebelumnya tetap ada. Setiap teks bisa diseret, diperbesar, dan diedit sendiri.</p>
             <div id="vTplCats" class="vchips"></div>
             <div id="vTplGrid" class="grid grid-cols-3 gap-2"></div>
           </section>
@@ -314,7 +323,7 @@
               <div class="flex items-center justify-between">
                 <span class="text-xs font-bold">Teks Otomatis (Subtitle) <span class="vpro">PRO</span></span>
               </div>
-              <p class="text-[11px] text-[#737373] leading-relaxed">Suara di video diubah jadi subtitle bertimestamp. Diproses di perangkat ini; pertama kali mengunduh model ±80 MB.</p>
+              <p class="text-[11px] text-[var(--ink-muted)] leading-relaxed">Suara di video diubah jadi subtitle bertimestamp. Diproses di perangkat ini; pertama kali mengunduh model ±80 MB.</p>
               <div class="grid grid-cols-2 gap-1.5">
                 <select id="vCapLang" class="sne-field h-9 px-2 text-xs">
                   <option value="indonesian">Bahasa Indonesia</option>
@@ -331,7 +340,7 @@
                 </select>
               </div>
               <button type="button" id="vAutoCaption" class="sne-btn-secondary w-full py-2 text-xs">Buat Subtitle Otomatis</button>
-              <div id="vCapStatus" class="text-[11px] text-[#525252] hidden"></div>
+              <div id="vCapStatus" class="text-[11px] text-[var(--ink-secondary)] hidden"></div>
             </div>
             <div>
               <div class="text-xs font-bold mb-2">Gaya Teks</div>
@@ -347,29 +356,29 @@
           <section data-vpane="audio" class="space-y-3 hidden">
             <button type="button" id="vImportAudio" class="sne-btn-primary w-full py-2.5 text-xs">+ Impor Musik / Audio</button>
             <button type="button" id="vRecordVoice" class="sne-btn-secondary w-full py-2.5 text-xs flex items-center justify-center gap-2">
-              <span id="vRecDot" class="w-2.5 h-2.5 rounded-full bg-[#B42318]"></span><span id="vRecLabel">Rekam Sulih Suara</span>
+              <span id="vRecDot" class="w-2.5 h-2.5 rounded-full bg-[#D92D20]"></span><span id="vRecLabel">Rekam Sulih Suara</span>
             </button>
             <button type="button" id="vExtractAudio" class="sne-btn-secondary w-full py-2.5 text-xs">Pisahkan Audio dari Video Terpilih</button>
             <button type="button" id="vAddBeat" class="sne-btn-secondary w-full py-2.5 text-xs">Tandai Ketukan di Playhead (M)</button>
             <button type="button" id="vAutoBeat" class="sne-btn-secondary w-full py-2.5 text-xs">Deteksi Ketukan Otomatis dari Audio Terpilih <span class="vpro">PRO</span></button>
-            <p class="text-[11px] text-[#737373] leading-relaxed">Klip menempel otomatis ke penanda ketukan saat digeser. Volume, fade, kecepatan, efek suara, dan pengurang bising ada di panel kanan setelah klip audio dipilih.</p>
+            <p class="text-[11px] text-[var(--ink-muted)] leading-relaxed">Klip menempel otomatis ke penanda ketukan saat digeser. Volume, fade, kecepatan, efek suara, dan pengurang bising ada di panel kanan setelah klip audio dipilih.</p>
           </section>
 
           <!-- EFEK -->
           <section data-vpane="fx" class="space-y-2 hidden">
-            <p class="text-[11px] text-[#737373]">Pilih klip video/foto di timeline, lalu ketuk efek.</p>
+            <p class="text-[11px] text-[var(--ink-muted)]">Pilih klip video/foto di timeline, lalu ketuk efek.</p>
             <div id="vFxGrid" class="grid grid-cols-3 gap-2"></div>
           </section>
 
           <!-- FILTER -->
           <section data-vpane="filter" class="space-y-2 hidden">
-            <p class="text-[11px] text-[#737373]">Pilih klip video/foto, lalu ketuk filter. Atur intensitasnya di panel kanan.</p>
+            <p class="text-[11px] text-[var(--ink-muted)]">Pilih klip video/foto, lalu ketuk filter. Atur intensitasnya di panel kanan.</p>
             <div id="vLookGrid" class="grid grid-cols-3 gap-2"></div>
           </section>
 
           <!-- TRANSISI -->
           <section data-vpane="trans" class="space-y-2 hidden">
-            <p class="text-[11px] text-[#737373]">Transisi dipasang di awal klip utama yang dipilih (sambungan dengan klip sebelumnya). Atau ketuk ikon kecil di antara dua klip di timeline.</p>
+            <p class="text-[11px] text-[var(--ink-muted)]">Transisi dipasang di awal klip utama yang dipilih (sambungan dengan klip sebelumnya). Atau ketuk ikon kecil di antara dua klip di timeline.</p>
             <div id="vTransGrid" class="grid grid-cols-3 gap-2"></div>
             <button type="button" id="vTransAll" class="sne-btn-secondary w-full py-2 text-xs">Terapkan ke Semua Sambungan</button>
           </section>
@@ -417,11 +426,11 @@
       </section>
 
       <!-- Inspector kanan -->
-      <aside id="vRight" class="vpanel lg:border-l border-[#E7E7E4]">
-        <div class="flex items-center justify-between px-3.5 py-2.5 border-b border-[#E7E7E4]">
+      <aside id="vRight" class="vpanel lg:border-l border-[var(--border)]">
+        <div class="flex items-center justify-between px-3.5 py-2.5 border-b border-[var(--border)]">
           <div class="min-w-0">
             <div id="vInspTitle" class="text-sm font-bold truncate">Properti Klip</div>
-            <div id="vInspSub" class="text-[11px] text-[#737373] truncate">Pilih klip di timeline atau di pratinjau</div>
+            <div id="vInspSub" class="text-[11px] text-[var(--ink-muted)] truncate">Pilih klip di timeline atau di pratinjau</div>
           </div>
           <button type="button" class="lg:hidden sne-btn-secondary h-8 w-8 shrink-0" data-close-sheet aria-label="Tutup">✕</button>
         </div>
@@ -489,9 +498,9 @@
           <div class="text-xs font-bold mb-2">Tujuan</div>
           <div id="vPresetGrid" class="grid grid-cols-2 gap-2"></div>
         </div>
-        <div id="vExpAspectWarn" class="hidden sne-panel-low p-3 text-xs text-[#525252] flex items-center justify-between gap-2"></div>
+        <div id="vExpAspectWarn" class="hidden sne-panel-low p-3 text-xs text-[var(--ink-secondary)] flex items-center justify-between gap-2"></div>
         <div class="grid grid-cols-3 gap-2">
-          <label class="text-[11px] font-semibold text-[#525252] space-y-1 block">Resolusi
+          <label class="text-[11px] font-semibold text-[var(--ink-secondary)] space-y-1 block">Resolusi
             <select id="vExpRes" class="sne-field w-full h-9 px-2 text-xs">
               <option value="720">720p</option>
               <option value="1080" selected>1080p Full HD</option>
@@ -499,7 +508,7 @@
               <option value="2160">4K</option>
             </select>
           </label>
-          <label class="text-[11px] font-semibold text-[#525252] space-y-1 block">Frame/dtk
+          <label class="text-[11px] font-semibold text-[var(--ink-secondary)] space-y-1 block">Frame/dtk
             <select id="vExpFps" class="sne-field w-full h-9 px-2 text-xs">
               <option value="24">24</option>
               <option value="25">25</option>
@@ -508,7 +517,7 @@
               <option value="60">60</option>
             </select>
           </label>
-          <label class="text-[11px] font-semibold text-[#525252] space-y-1 block">Kualitas
+          <label class="text-[11px] font-semibold text-[var(--ink-secondary)] space-y-1 block">Kualitas
             <select id="vExpQuality" class="sne-field w-full h-9 px-2 text-xs">
               <option value="0.7">Hemat</option>
               <option value="1" selected>Tinggi</option>
@@ -516,17 +525,17 @@
             </select>
           </label>
         </div>
-        <label class="flex items-center gap-2 text-xs text-[#525252]">
-          <input type="checkbox" id="vExpSplit" class="w-4 h-4 accent-[#B42318]" />
+        <label class="flex items-center gap-2 text-xs text-[var(--ink-secondary)]">
+          <input type="checkbox" id="vExpSplit" class="w-4 h-4 accent-[var(--primary)]" />
           <span id="vExpSplitLabel">Potong otomatis per 60 detik (batas Status WhatsApp)</span>
         </label>
-        <div id="vExpInfo" class="sne-panel-low p-3 text-[11.5px] text-[#525252] leading-relaxed"></div>
+        <div id="vExpInfo" class="sne-panel-low p-3 text-[11.5px] text-[var(--ink-secondary)] leading-relaxed"></div>
         <button type="button" id="vExpStart" class="sne-btn-primary w-full py-3 text-sm">Mulai Ekspor</button>
       </div>
       <div id="vExpRun" class="space-y-3 hidden">
         <div id="vExpStage" class="text-sm font-semibold">Menyiapkan…</div>
         <div class="vprog"><div id="vExpBar"></div></div>
-        <div id="vExpDetail" class="text-[11.5px] text-[#737373]"></div>
+        <div id="vExpDetail" class="text-[11.5px] text-[var(--ink-muted)]"></div>
         <button type="button" id="vExpCancel" class="sne-btn-secondary w-full py-2.5 text-xs">Batalkan</button>
       </div>
       <div id="vExpDone" class="space-y-3 hidden">
