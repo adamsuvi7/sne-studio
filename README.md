@@ -1,18 +1,26 @@
-# SNE Studio — Studio Tipografi & Kolase Instastory (Siap Deploy ke Vercel)
+# Cravto Studio
 
-Paket ini berisi seluruh kode produksi **SNE Studio** yang sudah mandiri (*self-contained* beserta seluruh 24 aset template, 670 font (152 kurasi + 518 dimuat saat dipakai), penghapus background ala Canva, dan penajam HD) plus **Editor Video** di `/video` (potong, gabung, kecepatan, mundur, teks & subtitle otomatis, filter, efek, transisi, chroma key, efek suara, ekspor MP4 1080p–4K untuk TikTok/Reels/Story/Post/Status WhatsApp) sehingga siap di-deploy ke **Vercel** dalam hitungan detik tanpa memerlukan proses kompilasi tambahan.
+Studio desain grafis di browser: template, teks, foto, multi-halaman, dan pewarnaan foto otomatis dari foto referensi.
 
-## Cara Cepat Deploy ke Vercel (Pilih Salah Satu)
+## Menjalankan
 
-### Cara 1: Lewat Vercel CLI (Paling Cepat — 30 Detik)
-1. Ekstrak file `sne_studio_vercel.zip` ini ke satu folder di komputer Anda.
-2. Buka Terminal / Command Prompt di dalam folder tersebut.
-3. Jalankan perintah berikut:
-   ```bash
-   npx vercel --prod
-   ```
-4. Ikuti petunjuk login singkat di layar, lalu Vercel akan langsung memberikan tautan publik `https://sne-studio-....vercel.app` yang siap diakses dari HP maupun laptop!
+```bash
+npm install
+npm run dev
+```
 
-### Cara 2: Lewat GitHub + Dashboard Vercel
-1. Unggah isi folder ini (`index.html`, `vercel.json`, `package.json`, `README.md`) ke repositori GitHub baru Anda.
-2. Buka [vercel.com/new](https://vercel.com/new), pilih repositori tersebut, lalu klik **Deploy**.
+Buka http://localhost:5173.
+
+## Fitur
+
+- Kanvas multi-halaman: snapping, grup, crop, frame, gambar bebas, Magic Resize, undo/redo.
+- Color Match: samakan warna foto dengan foto referensi, foto lain di kanvas, atau preset mood. Pemrosesan berjalan di perangkat sendiri.
+- 12 template awal, template sendiri, dan Brand Kit.
+- Export PNG (bisa transparan), JPG, PDF multi-halaman, dan file proyek `.cravto.json`.
+- Editor Video di `/video` dan studio Story versi lama di `/classic`.
+
+Proyek dan foto tersimpan di browser ini saja. Simpan file `.cravto.json` sebagai cadangan sebelum menghapus data browser atau pindah perangkat. Font Google dimuat dari internet.
+
+## Deploy
+
+Vercel membaca `vercel.json`: `npm ci`, `npm run build`, lalu menyajikan `dist/`. Push ke `main` otomatis ter-deploy.

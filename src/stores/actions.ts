@@ -1,0 +1,230 @@
+import type { DesignObject, Fill, ImageObj, Page } from '../types'
+import type { ColorGradeConfig } from '../color/types'
+import { cloneObjects, clonePage, makeImage, makePage } from '../engine/factory'
+import { fillImage } from '../engine/crop'
+import { boxOf, hitObject, unionBox } from '../engine/geometry'
+import { magicResize } from '../engine/resize'
+import { uid } from '../lib/util'
+import { findPage, useDoc } from './documentStore'
+import { useUI } from './uiStore'
+
+const ui = () => useUI.getState()
+export const currentPage = (): Page => findPage(useDoc.getState().doc!, ui().pageId)
+export const selected = (): DesignObject[] => { const s = new Set(ui().sel); return currentPage().objects.filter((o) => s.has(o.id)) }
+
+export type Patch = Record<string, unknown>
+/** Ubah objek di halaman aktif. `p` boleh fungsi untuk nilai yang bergantung pada objeknya. */
+export function patchObjects(ids: string[], p: Patch | ((o: DesignObject) => Patch), tag?: string) {
+  const set = new Set(ids), pid = currentPage().id
+  useDoc.getState().edit((d) => {
+    for (const o of findPage(d, pid).objects) if (set.has(o.id)) Object.assign(o, typeof p === 'function' ? p(o as DesignObject) : p)
+  }, tag && `${tag}:${ids.join()}`)
+}
+export const patchSelected = (p: Patch | ((o: DesignObject) => Patch), tag?: string) => patchObjects(ui().sel, p, tag)
+
+const editPage = (fn: (p: Page) => void, tag?: string) => { const id = currentPage().id; useDoc.getState().edit((d) => fn(findPage(d, id)), tag) }
+
+/** Seleksi selalu mencakup seluruh anggota grup. */
+export function expandGroups(ids: string[]): string[] {
+  const objs = currentPage().objects
+  const groups = new Set(objs.filter((o) => ids.includes(o.id) && o.groupId).map((o) => o.groupId))
+  return objs.filter((o) => ids.includes(o.id) || (o.groupId && groups.has(o.groupId))).map((o) => o.id)
+}
+export const select = (ids: string[]) => ui().set({ sel: expandGroups(ids), editingText: null, menu: null })
+
+export function addObjects(objs: DesignObject[], at?: { x: number; y: number }) {
+  const { width, height } = useDoc.getState().doc!
+  const b = unionBox(objs.map(boxOf))
+  const dx = (at?.x ?? width / 2) - b.x - b.w / 2, dy = (at?.y ?? height / 2) - b.y - b.h / 2
+  const placed = objs.map((o) => ({ ...o, x: o.x + dx, y: o.y + dy }))
+  editPage((p) => { p.objects.push(...placed) })
+  ui().set({ sel: placed.map((o) => o.id), drawing: false, editingText: null })
+}
+
+export interface ImageSource { src: string; w: number; h: number; name: string }
+
+/** Frame teratas di bawah titik, untuk foto yang dijatuhkan. */
+export const frameAt = (x: number, y: number): ImageObj | undefined =>
+  [...currentPage().objects].reverse().find((o): o is ImageObj => o.type === 'image' && o.isFrame && !o.locked && !o.hidden && hitObject(o, x, y))
+
+export function insertImage(s: ImageSource, at?: { x: number; y: number }) {
+  const sel = selected()
+  const target = at ? frameAt(at.x, at.y) : sel.length === 1 && sel[0].type === 'image' && sel[0].isFrame && !sel[0].originalSrc ? sel[0] : undefined
+  if (target) {
+    patchObjects([target.id], { ...fillImage(target, s.src, s.w, s.h), name: s.name })
+    return select([target.id])
+  }
+  const { width, height } = useDoc.getState().doc!
+  const k = Math.min((width * 0.6) / s.w, (height * 0.6) / s.h)
+  addObjects([makeImage(s.src, s.w, s.h, { name: s.name, width: s.w * k, height: s.h * k })], at)
+}
+
+export function removeSelected() {
+  const ids = new Set(selected().filter((o) => !o.locked).map((o) => o.id))
+  if (!ids.size) return
+  editPage((p) => { p.objects = p.objects.filter((o) => !ids.has(o.id)) })
+  ui().set({ sel: [], cropping: null })
+}
+
+export function duplicateSelected() {
+  const objs = selected()
+  if (!objs.length) return
+  const d = Math.round(useDoc.getState().doc!.width * 0.02)
+  const copies = cloneObjects(objs, d, d).map((o) => ({ ...o, locked: false }))
+  editPage((p) => { p.objects.push(...copies) })
+  ui().set({ sel: copies.map((o) => o.id) })
+}
+
+export function copySelected(): string | null {
+  const objs = selected()
+  if (!objs.length) return null
+  const token = `cravto:${uid()}`
+  ui().set({ clip: { objects: structuredClone(objs), token } })
+  return token
+}
+export function pasteClip(at?: { x: number; y: number }) {
+  const { clip } = ui()
+  if (!clip) return
+  if (at) return addObjects(cloneObjects(clip.objects), at)
+  const copies = cloneObjects(clip.objects, 24, 24)
+  editPage((p) => { p.objects.push(...copies) })
+  ui().set({ sel: copies.map((o) => o.id), clip: { ...clip, objects: clip.objects.map((o) => ({ ...o, x: o.x + 24, y: o.y + 24 })) } })
+}
+
+export function groupSelected() {
+  if (ui().sel.length < 2) return
+  const ids = new Set(ui().sel), groupId = uid()
+  editPage((p) => {
+    // Anggota grup dirapatkan di posisi anggota teratas supaya urutan lapisan tetap masuk akal
+    const top = p.objects.findLastIndex((o) => ids.has(o.id))
+    const members = p.objects.filter((o) => ids.has(o.id)).map((o) => ({ ...o, groupId }))
+    p.objects = [...p.objects.slice(0, top + 1).filter((o) => !ids.has(o.id)), ...members, ...p.objects.slice(top + 1)]
+  })
+}
+export const ungroupSelected = () => patchSelected({ groupId: undefined })
+
+export function toggleLock() { const on = !selected().every((o) => o.locked); patchSelected({ locked: on }) }
+
+export function reorder(to: 'front' | 'back' | 'forward' | 'backward') {
+  const ids = new Set(ui().sel)
+  editPage((p) => {
+    const a = p.objects, sel = a.filter((o) => ids.has(o.id)), rest = a.filter((o) => !ids.has(o.id))
+    if (!sel.length) return
+    if (to === 'front') p.objects = [...rest, ...sel]
+    else if (to === 'back') p.objects = [...sel, ...rest]
+    else {
+      const below = a.findIndex((o) => ids.has(o.id))
+      const at = to === 'forward' ? Math.min(rest.length, below + 1) : Math.max(0, below - 1)
+      p.objects = [...rest.slice(0, at), ...sel, ...rest.slice(at)]
+    }
+  })
+}
+
+export type Edge = 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom'
+/** Satu elemen/grup diratakan ke halaman; beberapa elemen diratakan satu sama lain. */
+export function align(edge: Edge) {
+  const { width, height } = useDoc.getState().doc!
+  const objs = selected().filter((o) => !o.locked)
+  if (!objs.length) return
+  const units = new Map<string, DesignObject[]>()
+  for (const o of objs) { const k = o.groupId ?? o.id; units.set(k, [...(units.get(k) ?? []), o]) }
+  const ref = units.size > 1 ? unionBox(objs.map(boxOf)) : { x: 0, y: 0, w: width, h: height }
+  const moved = new Map<string, Patch>()
+  for (const u of units.values()) {
+    const b = unionBox(u.map(boxOf))
+    const dx = edge === 'left' ? ref.x - b.x : edge === 'right' ? ref.x + ref.w - b.x - b.w : edge === 'center' ? ref.x + ref.w / 2 - b.x - b.w / 2 : 0
+    const dy = edge === 'top' ? ref.y - b.y : edge === 'bottom' ? ref.y + ref.h - b.y - b.h : edge === 'middle' ? ref.y + ref.h / 2 - b.y - b.h / 2 : 0
+    for (const o of u) moved.set(o.id, { x: o.x + dx, y: o.y + dy })
+  }
+  patchObjects([...moved.keys()], (o) => moved.get(o.id)!)
+}
+
+export const nudge = (dx: number, dy: number) => {
+  const ids = selected().filter((o) => !o.locked).map((o) => o.id)
+  if (ids.length) patchObjects(ids, (o) => ({ x: o.x + dx, y: o.y + dy }), 'nudge')
+}
+
+const STYLE: Record<DesignObject['type'], string[]> = {
+  text: ['fontFamily', 'fontSize', 'bold', 'italic', 'underline', 'strike', 'color', 'align', 'letterSpacing', 'lineHeight', 'effect', 'effectColor', 'effectAmount'],
+  shape: ['fill', 'stroke', 'strokeWidth', 'cornerRadius'],
+  line: ['stroke', 'strokeWidth', 'dash', 'startArrow', 'endArrow'],
+  icon: ['color', 'strokeWidth', 'filled'],
+  draw: ['stroke', 'strokeWidth'],
+  image: ['cornerRadius', 'stroke', 'strokeWidth', 'colorGradeConfig'],
+}
+export const mainColor = (o: DesignObject): string | null =>
+  o.type === 'text' || o.type === 'icon' ? o.color : o.type === 'shape' ? (o.fill.kind === 'solid' ? o.fill.color : o.fill.from) : o.type === 'image' ? null : o.stroke
+export const colorPatch = (o: DesignObject, c: string): Patch =>
+  o.type === 'text' || o.type === 'icon' ? { color: c } : o.type === 'shape' ? { fill: { kind: 'solid', color: c } } : o.type === 'image' ? {} : { stroke: c }
+
+export function copyStyle() {
+  const o = selected()[0]
+  if (!o) return
+  ui().set({ styleClip: structuredClone(o) })
+  ui().notify('Gaya disalin. Pilih elemen lain, lalu klik Tempel gaya.')
+}
+export function pasteStyle() {
+  const s = ui().styleClip
+  if (!s) return
+  patchSelected((o) => {
+    const common = { opacity: s.opacity, shadow: s.shadow && { ...s.shadow } }
+    if (o.type === s.type) return { ...common, ...Object.fromEntries(STYLE[o.type].map((k) => [k, structuredClone((s as unknown as Patch)[k])])) }
+    const c = mainColor(s)
+    return { ...common, ...(c ? colorPatch(o, c) : {}) }
+  })
+}
+
+// ---- Halaman ----
+export const goPage = (pageId: string) => ui().set({ pageId, sel: [], editingText: null, cropping: null })
+export function addPage() {
+  const cur = currentPage().id, page = makePage()
+  useDoc.getState().edit((d) => { d.pages.splice(d.pages.findIndex((p) => p.id === cur) + 1, 0, page) })
+  goPage(page.id)
+}
+export function duplicatePage(id = currentPage().id) {
+  const copy = clonePage(findPage(useDoc.getState().doc!, id))
+  useDoc.getState().edit((d) => { d.pages.splice(d.pages.findIndex((p) => p.id === id) + 1, 0, copy) })
+  goPage(copy.id)
+}
+export function deletePage(id = currentPage().id) {
+  const { pages } = useDoc.getState().doc!
+  if (pages.length < 2) return
+  const i = pages.findIndex((p) => p.id === id), active = currentPage().id === id
+  useDoc.getState().edit((d) => { d.pages.splice(i, 1) })
+  if (active) goPage((pages[i + 1] ?? pages[i - 1]).id)
+}
+export function movePage(id: string, to: number) {
+  useDoc.getState().edit((d) => { const i = d.pages.findIndex((p) => p.id === id); const [p] = d.pages.splice(i, 1); d.pages.splice(to, 0, p) })
+}
+export const setBackground = (bg: Fill | null, tag?: string) => editPage((p) => { p.background = bg }, tag)
+
+/** Jadikan foto terpilih latar penuh halaman. */
+export function imageToBackground() {
+  const o = selected()[0]
+  if (o?.type !== 'image' || !o.originalSrc) return
+  const { width, height } = useDoc.getState().doc!
+  const full: ImageObj = { ...o, x: 0, y: 0, width, height, rotation: 0, mask: 'none', cornerRadius: 0, strokeWidth: 0, shadow: undefined, groupId: undefined, isFrame: false }
+  const fit = fillImage(full, o.originalSrc, o.naturalW, o.naturalH)
+  editPage((p) => { p.objects = [{ ...full, ...fit }, ...p.objects.filter((x) => x.id !== o.id)] })
+}
+
+// ---- Color grading ----
+export const setGrade = (ids: string[], fn: (c: ColorGradeConfig | null) => ColorGradeConfig | null, tag?: string) =>
+  patchObjects(ids, (o) => (o.type === 'image' ? { colorGradeConfig: fn(o.colorGradeConfig) } : {}), tag)
+
+export function gradeAll(config: ColorGradeConfig, scope: 'page' | 'project'): number {
+  const pid = currentPage().id
+  let n = 0
+  useDoc.getState().edit((d) => {
+    for (const p of d.pages) if (scope === 'project' || p.id === pid) for (const o of p.objects) {
+      if (o.type === 'image' && o.originalSrc) { o.colorGradeConfig = structuredClone(config); n++ }
+    }
+  })
+  return n
+}
+
+export function resizeDoc(w: number, h: number) {
+  const r = magicResize(useDoc.getState().doc!, w, h)
+  useDoc.getState().edit((d) => { d.width = r.width; d.height = r.height; d.pages = r.pages })
+  ui().set({ fitMode: true, cropping: null, editingText: null })
+}
