@@ -9,7 +9,9 @@ import { tracePath } from '../../engine/paths'
 import { drawObject } from '../../engine/draw'
 import { DND, type DragPayload } from '../../engine/StageView'
 import { addObjects } from '../../stores/actions'
-import { useDoc } from '../../stores/documentStore'
+import { findPage, useDoc } from '../../stores/documentStore'
+import { useUI } from '../../stores/uiStore'
+import { frameOf, sizeOf } from '../../engine/size'
 import { uid } from '../../lib/util'
 
 const ICONS: [string, LucideIcon][] = Object.entries({
@@ -97,10 +99,11 @@ const GRIDS: [string, Cell[]][] = [
 ]
 
 export function ElementsPanel() {
-  const doc = useDoc((s) => s.doc)!
-  const u = Math.min(doc.width, doc.height) * 0.3
+  const doc = useDoc((s) => s.doc)!, pageId = useUI((s) => s.pageId)
+  const { width: PW, height: PH } = frameOf(sizeOf(doc, findPage(doc, pageId)))
+  const u = Math.min(PW, PH) * 0.3
   const collage = (cells: Cell[]) => {
-    const g = Math.min(doc.width, doc.height) * 0.015, groupId = uid(), W = doc.width - g, H = doc.height - g
+    const g = Math.min(PW, PH) * 0.015, groupId = uid(), W = PW - g, H = PH - g
     return cells.map(([x, y, w, h]) => makeFrame('none', W * w - g, H * h - g, { x: g + W * x, y: g + H * y, groupId, name: 'Sel kolase' }))
   }
   return (

@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { Check, ChevronDown, CloudAlert, Copy, Download, FileDown, FileUp, House, LoaderCircle, Moon, Play, Plus, Redo2, Save, Scaling, Sun, Undo2 } from 'lucide-react'
-import { makeDoc } from '../engine/factory'
-import { clonePage } from '../engine/factory'
+import { Check, ChevronDown, Clapperboard, CloudAlert, Copy, Download, FileDown, FileUp, Frame, GalleryHorizontalEnd, House, LoaderCircle, Moon, Play, Plus, Redo2, Save, Scaling, Sun, Undo2 } from 'lucide-react'
+import { clonePage, makeDoc } from '../engine/factory'
+import { switchMode } from '../stores/actions'
 import { packProject, unpackProject } from '../export/project'
 import { download, safeName } from '../lib/util'
-import { useDoc } from '../stores/documentStore'
+import { findPage, useDoc } from '../stores/documentStore'
 import { closeDoc, openDoc, saveNow } from '../stores/projects'
 import { useUI } from '../stores/uiStore'
 import { IconBtn, Logo, pickFiles, Popover } from './ui'
@@ -50,6 +50,21 @@ function ProjectName() {
   )
 }
 
+/** Pindah ke Cravto Video: simpan dulu supaya perubahan terakhir tidak hilang. */
+const openVideo = () => void saveNow().then(() => { sessionStorage.setItem('cravto-project', location.hash); location.href = '/video.html' }) // video.html kembali ke proyek ini
+
+function ModeSwitcher() {
+  const doc = useDoc((s) => s.doc)!, pageId = useUI((s) => s.pageId)
+  const carousel = !!findPage(doc, pageId).slideW
+  return (
+    <div className="segment modes" role="group" aria-label="Mode kerja">
+      <button type="button" aria-pressed={!carousel} className={carousel ? '' : 'on'} title="Design Canvas" onClick={() => switchMode('design')}><Frame size={15} /><span>Design Canvas</span></button>
+      <button type="button" aria-pressed={carousel} className={carousel ? 'on' : ''} title="Seamless Carousel" onClick={() => switchMode('carousel')}><GalleryHorizontalEnd size={15} /><span>Seamless Carousel</span></button>
+      <button type="button" aria-pressed={false} title="Cravto Video" onClick={openVideo}><Clapperboard size={15} /><span>Cravto Video</span></button>
+    </div>
+  )
+}
+
 export function TopBar() {
   const { past, future, undo, redo } = useDoc()
   const set = useUI((s) => s.set)
@@ -72,8 +87,9 @@ export function TopBar() {
       <div className="side">
         <button type="button" className="brand" aria-label="Cravto Studio, ke beranda" onClick={() => void closeDoc()}><Logo /><span>Cravto</span></button>
         <IconBtn label="Beranda" onClick={() => void closeDoc()}><House size={17} /></IconBtn>
+        <ModeSwitcher />
         <Popover label="File" className="icon-btn wide" trigger={<>File<ChevronDown size={14} /></>}>{(close) => items.map((i) => i(close))}</Popover>
-        <IconBtn label="Magic Resize" text onClick={() => set({ modal: 'resize' })}><Scaling size={16} /></IconBtn>
+        <IconBtn label="Smart Cascade Resize" onClick={() => set({ modal: 'resize' })}><Scaling size={16} /></IconBtn>
         <span className="sep" />
         <IconBtn label="Undo (Ctrl+Z)" disabled={!past.length} onClick={undo}><Undo2 size={17} /></IconBtn>
         <IconBtn label="Redo (Ctrl+Y)" disabled={!future.length} onClick={redo}><Redo2 size={17} /></IconBtn>

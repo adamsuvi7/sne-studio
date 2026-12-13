@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   AlignCenter, AlignLeft, AlignRight, ArrowLeft, ArrowRight, Baseline, Blend, Bold, ChevronDown, ClipboardPaste, Copy, Crop as CropIcon, FlipHorizontal2, FlipVertical2, Group as GroupIcon,
-  Italic, List, ListOrdered, Lock, Minus, Paintbrush, PaintBucket, Plus, Search, SquareRoundCorner, Strikethrough, SunMedium, Trash2, Underline, Ungroup, Unlock, SeparatorHorizontal, PenLine, WandSparkles, Palette, Square,
+  Italic, List, ListOrdered, Lock, Minus, Paintbrush, PaintBucket, Plus, Search, SquareRoundCorner, Strikethrough, SunMedium, Trash2, Underline, Ungroup, Unlock, SeparatorHorizontal, PenLine, PersonStanding, WandSparkles, Palette, Square,
 } from 'lucide-react'
 import type { DesignObject, Fill, ImageObj, ShapeObj, TextObj } from '../types'
 import { ensureFont, FONT_GROUPS, cssFamily } from '../lib/fonts'
 import { copyStyle, duplicateSelected, groupSelected, pasteStyle, patchSelected, removeSelected, setBackground, toggleLock, ungroupSelected } from '../stores/actions'
 import { findPage, useDoc } from '../stores/documentStore'
+import { MAX_SLIDES, setSlides } from '../stores/actions'
+import { sizeOf, slideCount } from '../engine/size'
+import { toggleSubject } from '../automate/subject'
 import { useUI, type Panel } from '../stores/uiStore'
 import { ColorButton, ColorEditor, FillButton, IconBtn, NumField, Popover, Slider, Toggle } from './ui'
 
@@ -84,10 +87,17 @@ function StrokeTools({ o }: { o: ShapeObj | ImageObj }) {
   )
 }
 
+function SubjectButton({ o }: { o: ImageObj }) {
+  const doc = useDoc((s) => s.doc)!, { pageId, busy } = useUI()
+  const on = findPage(doc, pageId).objects.some((x) => x.type === 'image' && x.followId === o.id)
+  return <IconBtn label="Text Behind Subject" text active={on} disabled={!o.originalSrc || !!busy || !!o.followId} onClick={() => void toggleSubject(o)}><PersonStanding size={16} /></IconBtn>
+}
+
 function ImageTools({ o }: { o: ImageObj }) {
   return (
     <>
-      <IconBtn label="Color Match" text onClick={() => panel('grade')} disabled={!o.originalSrc}><Palette size={16} /></IconBtn>
+      <IconBtn label="CopyCat Grade" text onClick={() => panel('grade')} disabled={!o.originalSrc}><Palette size={16} /></IconBtn>
+      <SubjectButton o={o} />
       <IconBtn label="Crop" text disabled={!o.originalSrc || o.locked} onClick={() => useUI.getState().set({ cropping: o.id })}><CropIcon size={16} /></IconBtn>
       <Popover label="Balik" trigger={<FlipHorizontal2 size={16} />} width={190}>
         <button type="button" className="menu-item" onClick={() => patchSelected((x) => (x.type === 'image' ? { flipX: !x.flipX } : {}))}><FlipHorizontal2 size={15} />Balik horizontal</button>
@@ -127,6 +137,15 @@ export function ContextToolbar() {
     <div className="toolbar" role="toolbar" aria-label="Halaman">
       <FillButton label="Latar halaman" allowNone fill={page.background} onChange={(f) => setBackground(f, 'bg')} />
       <span className="muted">Latar halaman</span>
+      {page.slideW && <>
+        <span className="sep" />
+        <div className="stepper">
+          <button type="button" aria-label="Kurangi slide" disabled={slideCount(sizeOf(doc, page)) <= 2} onClick={() => setSlides(slideCount(sizeOf(doc, page)) - 1)}><Minus size={13} /></button>
+          <NumField label="Jumlah slide" value={slideCount(sizeOf(doc, page))} min={2} max={MAX_SLIDES} onChange={(v) => setSlides(Math.round(v))} />
+          <button type="button" aria-label="Tambah slide" disabled={slideCount(sizeOf(doc, page)) >= MAX_SLIDES} onClick={() => setSlides(slideCount(sizeOf(doc, page)) + 1)}><Plus size={13} /></button>
+        </div>
+        <span className="muted">slide, total {sizeOf(doc, page).width} × {sizeOf(doc, page).height} px</span>
+      </>}
     </div>
   )
   if (cropping) return <div className="toolbar" role="toolbar"><span className="muted">Geser foto di dalam bingkai, atau tarik tepi bingkai. Enter untuk selesai.</span></div>

@@ -7,6 +7,7 @@ import type { AssetRecord, DesignObject, TemplateDef, TextEffect, TextObj } from
 import { CATEGORIES, STARTERS } from '../../templates/starter'
 import { SIZES } from '../../templates/sizes'
 import { clonePage, makeText } from '../../engine/factory'
+import { frameOf, sizeOf, slideCount } from '../../engine/size'
 import { naturalWidth } from '../../engine/textLayout'
 import { DND, type DragPayload } from '../../engine/StageView'
 import { srcUrl } from '../../lib/images'
@@ -25,13 +26,13 @@ function applyTemplate(t: TemplateDef) {
   const pages = t.pages.map(clonePage)
   const d = useDoc.getState().doc!
   const empty = d.pages.every((p) => !p.objects.length)
-  const sameSize = t.width === d.width && t.height === d.height
-  if (!empty && !sameSize && !confirm(`Template ini berukuran ${t.width} × ${t.height}. Ganti ukuran dan seluruh isi desain? Bisa dibatalkan dengan Undo.`)) return
-  const active = findPage(d, useUI.getState().pageId).id
+  const cur = findPage(d, useUI.getState().pageId), a = sizeOf(d, cur)
+  const fits = !t.pages[0].slideW && !cur.slideW && a.width === t.width && a.height === t.height
   useDoc.getState().edit((doc) => {
-    if (empty || !sameSize) { doc.width = t.width; doc.height = t.height; doc.pages = pages; return }
-    // Ukuran sama: hanya halaman aktif yang diganti
-    doc.pages.splice(doc.pages.findIndex((p) => p.id === active), 1, ...pages)
+    if (empty) { doc.width = t.width; doc.height = t.height; doc.pages = pages; return }
+    const own = pages.map((p) => (doc.width === t.width && doc.height === t.height ? p : { width: t.width, height: t.height, ...p }))
+    // Ukuran sama: halaman aktif diganti. Ukuran lain: disisipkan sesudahnya, isi yang ada tidak disentuh.
+    doc.pages.splice(doc.pages.findIndex((p) => p.id === cur.id) + (fits ? 0 : 1), fits ? 1 : 0, ...own)
   })
   useUI.getState().set({ pageId: pages[0].id, sel: [], fitMode: true })
 }
@@ -43,7 +44,7 @@ export function TemplatesPanel() {
   const all = [...templates, ...STARTERS]
   const list = cat === 'Semua' ? all : cat === 'Milik saya' ? templates : all.filter((t) => t.category === cat)
   const save = () => {
-    const category = SIZES.find((s) => s.w === doc.width && s.h === doc.height)?.name ?? 'Lainnya'
+    const category = doc.pages[0].slideW ? 'Seamless Carousel' : SIZES.find((s) => s.w === doc.width && s.h === doc.height)?.name ?? 'Lainnya'
     void saveTemplate({ id: uid(), name: doc.name, category, width: doc.width, height: doc.height, pages: structuredClone(doc.pages), custom: true })
     useUI.getState().notify(`"${doc.name}" disimpan sebagai template`)
   }
@@ -54,7 +55,7 @@ export function TemplatesPanel() {
       <div className="masonry">
         {list.map((t) => (
           <div key={t.id} className="preset">
-            <button type="button" className="tpl" onClick={() => applyTemplate(t)}><TemplateThumb t={t} /><span className="ellipsis">{t.name}</span><small>{t.width} × {t.height}{t.pages.length > 1 ? `, ${t.pages.length} halaman` : ''}</small></button>
+            <button type="button" className="tpl" onClick={() => applyTemplate(t)}><TemplateThumb t={t} /><span className="ellipsis">{t.name}</span><small>{t.width} × {t.height}{t.pages[0].slideW ? `, ${slideCount(sizeOf(t, t.pages[0]))} slide` : t.pages.length > 1 ? `, ${t.pages.length} halaman` : ''}</small></button>
             {t.custom && <button type="button" className="del" aria-label={`Hapus template ${t.name}`} onClick={() => { if (confirm(`Hapus template "${t.name}"?`)) void removeTemplate(t.id) }}><Trash2 size={12} /></button>}
           </div>
         ))}
@@ -83,7 +84,8 @@ async function fitText(p: Partial<TextObj>, scale: number): Promise<TextObj> {
 
 export function TextPanel() {
   const doc = useDoc((s) => s.doc)!, { headingFont, bodyFont } = useAssets((s) => s.brand)
-  const k = Math.min(doc.width, doc.height) / 1080
+  const pageId = useUI((s) => s.pageId), f = frameOf(sizeOf(doc, findPage(doc, pageId)))
+  const k = Math.min(f.width, f.height) / 1080
   useEffect(() => { void ensureFont(headingFont); void ensureFont(bodyFont) }, [headingFont, bodyFont])
   const add = async (p: Partial<TextObj>) => addObjects([await fitText(p, k)])
   const addPair = async ({ head, sub }: Pair) => {

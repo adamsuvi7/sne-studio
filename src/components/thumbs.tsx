@@ -1,17 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Crop, DesignDoc, Page, TemplateDef } from '../types'
-import type { ColorGradeConfig } from '../color/types'
-import { gradeImage } from '../color/gradeClient'
+import type { GradeParams } from '../engines/colorGrading/types'
+import { gradeImage } from '../engines/colorGrading/gradeClient'
 import { thumbnail } from '../export/render'
 import { loadImage } from '../lib/images'
+import { sizeOf } from '../engine/size'
 
-export function PageThumb({ doc, page, max = 200 }: { doc: DesignDoc; page: Page; max?: number }) {
+export function PageThumb({ doc, page, max = 200 }: { doc: Pick<DesignDoc, 'width' | 'height'>; page: Page; max?: number }) {
   const [url, setUrl] = useState('')
   const first = useRef(true)
-  const { width, height } = doc
+  const { width, height } = sizeOf(doc, page)
   useEffect(() => {
     let live = true
-    const t = setTimeout(() => { first.current = false; thumbnail({ width, height } as DesignDoc, page, max).then((u) => { if (live) setUrl(u) }, () => {}) }, first.current ? 0 : 450)
+    const t = setTimeout(() => { first.current = false; thumbnail({ width, height }, page, max).then((u) => { if (live) setUrl(u) }, () => {}) }, first.current ? 0 : 450)
     return () => { live = false; clearTimeout(t) }
   }, [page, width, height, max])
   return <span className="thumb" style={{ aspectRatio: `${width} / ${height}` }}>{url && <img src={url} alt="" draggable={false} />}</span>
@@ -22,21 +23,21 @@ let queue: Promise<unknown> = Promise.resolve()
 export function TemplateThumb({ t }: { t: TemplateDef }) {
   const [url, setUrl] = useState(cache.get(t.id) ?? '')
   useEffect(() => {
-    if (cache.has(t.id)) return
     let live = true
     // Antre satu per satu supaya membuka panel tidak membekukan editor
     queue = queue.then(async () => {
-      if (!live || cache.has(t.id)) return
-      cache.set(t.id, await thumbnail(t as unknown as DesignDoc, t.pages[0], 420))
+      if (!live) return
+      if (!cache.has(t.id)) cache.set(t.id, await thumbnail(t, t.pages[0], 420))
       if (live) setUrl(cache.get(t.id)!)
     }).catch(() => {})
     return () => { live = false }
   }, [t])
-  return <span className="thumb" style={{ aspectRatio: `${t.width} / ${t.height}` }}>{url && <img src={url} alt="" draggable={false} />}</span>
+  const { width, height } = sizeOf(t, t.pages[0])
+  return <span className="thumb" style={{ aspectRatio: `${width} / ${height}` }}>{url && <img src={url} alt="" draggable={false} />}</span>
 }
 
 /** Pratinjau preset: foto target itu sendiri dengan grading preset. */
-export function GradeThumb({ src, config, crop }: { src: string; config: ColorGradeConfig | null; crop?: Crop }) {
+export function GradeThumb({ src, config, crop }: { src: string; config: GradeParams | null; crop?: Crop }) {
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     let live = true

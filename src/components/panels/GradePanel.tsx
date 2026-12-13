@@ -1,22 +1,26 @@
 import { useState } from 'react'
-import { Columns2, Crosshair, Eye, ImageUp, RotateCcw, Save, Trash2, X } from 'lucide-react'
+import { Columns2, Crosshair, Eye, FileDown, ImageUp, RotateCcw, Save, Trash2, X } from 'lucide-react'
 import type { ImageObj } from '../../types'
-import { newGrade, ZERO_ADJUST, type ColorGradeConfig, type GradeAdjust, type GradePreset } from '../../color/types'
-import { MOODS } from '../../color/presets'
-import { referenceFrom } from '../../color/gradeClient'
+import { newGrade, NO_FILM, ZERO_ADJUST, type FilmParams, type FilmStock, type GradeAdjust, type GradeParams, type GradePreset, type InputProfile } from '../../engines/colorGrading/types'
+import { MOODS } from '../../engines/colorGrading/presets'
+import { cubeFor, referenceFrom } from '../../engines/colorGrading/gradeClient'
 import { colorPatch, gradeAll, patchSelected, select, setGrade } from '../../stores/actions'
 import { useAssets } from '../../stores/assetStore'
 import { findPage, useDoc } from '../../stores/documentStore'
 import { useUI } from '../../stores/uiStore'
-import { uid } from '../../lib/util'
-import { IMAGE_ACCEPT, pickFiles, Segment, Slider, Toggle } from '../ui'
+import { download, safeName, uid } from '../../lib/util'
+import { IMAGE_ACCEPT, pickFiles, Slider } from '../ui'
 import { GradeThumb } from '../thumbs'
 
 const ADJUST: [keyof GradeAdjust, string, number][] = [
-  ['exposure', 'Exposure', -100], ['contrast', 'Contrast', -100], ['highlights', 'Highlights', -100], ['shadows', 'Shadows', -100],
+  ['exposure', 'Exposure', -100], ['contrast', 'Contrast', -100], ['highlights', 'Highlights', -100], ['shadows', 'Shadows', -100], ['whites', 'Whites', -100], ['blacks', 'Blacks', -100],
   ['temperature', 'Temperature', -100], ['tint', 'Tint', -100], ['saturation', 'Saturation', -100], ['vibrance', 'Vibrance', -100],
-  ['fade', 'Fade / Matte', 0], ['vignette', 'Vignette', 0], ['grain', 'Film Grain', 0],
+  ['fade', 'Fade / Matte', 0],
 ]
+const MATCH: [keyof GradeParams['match'], string][] = [['color', 'Warna'], ['tone', 'Tonal (gelap-terang)'], ['split', 'Split tone 3 arah']]
+const FILM: [Exclude<keyof FilmParams, 'stock' | 'stockAmount'>, string][] = [['grain', 'Grain'], ['grainSize', 'Ukuran grain'], ['halation', 'Halation'], ['bloom', 'Bloom / Diffusion'], ['vignette', 'Vignette']]
+const STOCK: [FilmStock, string][] = [['none', 'Tanpa film stock'], ['warm', 'Kodak-style Warm'], ['crisp', 'Fuji-style Crisp'], ['noir', 'Noir B&W'], ['matte', 'Matte Editorial']]
+const INPUT: [InputProfile, string][] = [['srgb', 'Standard sRGB'], ['flat', 'Flat / Neutral'], ['slog3', 'Sony S-Log3'], ['applelog', 'Apple Log'], ['dlogm', 'DJI D-Log M (perkiraan)']]
 
 function Palette({ colors }: { colors: string[] }) {
   const { brand, setBrand } = useAssets()
@@ -44,11 +48,11 @@ export function GradePanel() {
   const images = findPage(doc, pageId).objects.filter((o): o is ImageObj => o.type === 'image' && !!o.originalSrc)
   const targets = images.filter((o) => sel.includes(o.id))
   const target = targets[0], ids = targets.map((o) => o.id)
-  const cfg = target?.colorGradeConfig ?? newGrade()
+  const cfg = target?.gradeParams ?? newGrade()
   const palette = cfg.reference?.palette ?? lastReference?.palette
   const photos = assets.filter((a) => a.kind === 'image').slice(0, 20)
 
-  const change = (p: Partial<ColorGradeConfig>, tag?: string) => setGrade(ids, (c) => ({ ...(c ?? newGrade()), ...p }), tag)
+  const change = (p: Partial<GradeParams>, tag?: string) => setGrade(ids, (c) => ({ ...(c ?? newGrade()), ...p }), tag)
   const applyPreset = (p: GradePreset) => {
     setGrade(ids, () => structuredClone(p.config))
     if (p.config.reference) set({ lastReference: p.config.reference })
@@ -63,6 +67,12 @@ export function GradePanel() {
   const uploadRef = async () => {
     const [a] = await upload(await pickFiles(IMAGE_ACCEPT))
     if (a) await matchTo(`asset:${a.id}`, a.name)
+  }
+  const nested = <K extends 'match' | 'adjust' | 'film'>(key: K, p: Partial<GradeParams[K]>, tag: string) =>
+    setGrade(ids, (c) => { const b = c ?? newGrade(); return { ...b, [key]: { ...b[key], ...p } } }, `grade-${tag}`)
+  const exportCube = async () => {
+    const title = cfg.reference?.name ?? 'Cravto grade'
+    download(new Blob([await cubeFor(target.originalSrc!, cfg, title)], { type: 'text/plain' }), `${safeName(title)}.cube`)
   }
   const batch = (scope: 'page' | 'project') => notify(`Grading diterapkan ke ${gradeAll(cfg, scope)} foto`)
 
@@ -108,9 +118,8 @@ export function GradePanel() {
       </section>
 
       <section>
-        <Segment label="Metode" value={cfg.method} options={[['tonal', 'Tonal + histogram'], ['reinhard', 'Reinhard']]} onChange={(method) => change({ method })} />
         <Slider label="Intensity" min={0} max={100} unit="%" value={cfg.intensity} reset={100} onChange={(intensity) => change({ intensity }, 'grade-i')} />
-        <Toggle label="Preserve Luminance" checked={cfg.preserveLuminance} onChange={(preserveLuminance) => change({ preserveLuminance })} />
+        <Slider label="Skin Tone Protection" min={0} max={100} unit="%" value={cfg.skin} reset={0} onChange={(skin) => change({ skin }, 'grade-skin')} />
         <div className="row">
           <button
             type="button" className="btn grow"
@@ -121,14 +130,24 @@ export function GradePanel() {
         </div>
       </section>
 
+      {cfg.reference && (
+        <section>
+          <h4>Kekuatan CopyCat</h4>
+          {MATCH.map(([k, label]) => <Slider key={k} label={label} min={0} max={100} unit="%" value={cfg.match[k]} reset={100} onChange={(v) => nested('match', { [k]: v }, k)} />)}
+        </section>
+      )}
+
       <section>
         <div className="row between"><h4>Penyesuaian</h4><button type="button" className="link" onClick={() => change({ adjust: { ...ZERO_ADJUST } })}>Nolkan</button></div>
-        {ADJUST.map(([k, label, min]) => (
-          <Slider
-            key={k} label={label} min={min} max={100} value={cfg.adjust[k]} reset={0}
-            onChange={(v) => setGrade(ids, (c) => { const b = c ?? newGrade(); return { ...b, adjust: { ...b.adjust, [k]: v } } }, `grade-${k}`)}
-          />
-        ))}
+        <select className="field" aria-label="Profil input foto" value={cfg.input} onChange={(e) => change({ input: e.target.value as InputProfile })}>{INPUT.map(([v, l]) => <option key={v} value={v}>{`Input: ${l}`}</option>)}</select>
+        {ADJUST.map(([k, label, min]) => <Slider key={k} label={label} min={min} max={100} value={cfg.adjust[k]} reset={0} onChange={(v) => nested('adjust', { [k]: v }, k)} />)}
+      </section>
+
+      <section>
+        <div className="row between"><h4>Film</h4><button type="button" className="link" onClick={() => change({ film: { ...NO_FILM } })}>Nolkan</button></div>
+        <select className="field" aria-label="Film stock" value={cfg.film.stock} onChange={(e) => nested('film', { stock: e.target.value as FilmStock }, 'stock')}>{STOCK.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+        {cfg.film.stock !== 'none' && <Slider label="Kekuatan film" min={0} max={100} unit="%" value={cfg.film.stockAmount} reset={100} onChange={(stockAmount) => nested('film', { stockAmount }, 'stockAmount')} />}
+        {FILM.map(([k, label]) => (k !== 'grainSize' || cfg.film.grain > 0) && <Slider key={k} label={label} min={0} max={100} value={cfg.film[k]} reset={NO_FILM[k]} onChange={(v) => nested('film', { [k]: v }, k)} />)}
       </section>
 
       <section>
@@ -149,7 +168,8 @@ export function GradePanel() {
             <input autoFocus className="field grow" aria-label="Nama preset" value={name} onChange={(e) => setName(e.target.value)} /><button className="btn primary">Simpan</button>
           </form>
         )}
-        <button type="button" className="btn ghost" disabled={!target.colorGradeConfig} onClick={() => setGrade(ids, () => null)}><RotateCcw size={15} />Kembalikan foto asli</button>
+        <button type="button" className="btn" disabled={!target.gradeParams} title="Warna saja; grain, halation, bloom, dan vignette tidak bisa disimpan dalam LUT" onClick={() => void exportCube().catch(() => notify('LUT gagal dibuat', true))}><FileDown size={15} />Export LUT .cube</button>
+        <button type="button" className="btn ghost" disabled={!target.gradeParams} onClick={() => setGrade(ids, () => null)}><RotateCcw size={15} />Kembalikan foto asli</button>
       </section>
     </div>
   )

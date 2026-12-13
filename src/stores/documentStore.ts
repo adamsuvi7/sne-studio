@@ -2,6 +2,8 @@ import { create } from 'zustand'
 import { produce, setAutoFreeze } from 'immer'
 import type { DesignDoc, DesignObject, Page } from '../types'
 import { layoutText } from '../engine/textLayout'
+import { syncFollowers } from '../engine/follow'
+import { upgradeDoc } from '../engine/migrate'
 
 setAutoFreeze(false) // dokumen disalin lewat structural sharing; pembekuan dalam hanya memperlambat drag
 
@@ -49,11 +51,11 @@ function measureTexts(next: DesignDoc, prev: DesignDoc | null): DesignDoc {
 
 export const useDoc = create<DocumentState>((set, get) => ({
   doc: null, past: [], future: [], tag: null, tagAt: 0, save: 'saved',
-  open: (doc) => set({ doc: doc && measureTexts(doc, null), past: [], future: [], tag: null, save: 'saved' }),
+  open: (doc) => set({ doc: doc && measureTexts(upgradeDoc(doc), null), past: [], future: [], tag: null, save: 'saved' }),
   edit: (recipe, tag) => {
     const { doc, past, tag: last, tagAt } = get()
     if (!doc) return
-    const next = measureTexts(produce(doc, (d) => { recipe(d) }), doc)
+    const next = measureTexts(syncFollowers(produce(doc, (d) => { recipe(d) })), doc)
     if (next === doc) return
     const now = Date.now()
     // Tag "g:" = satu gerakan pointer: digabung walau pengguna berhenti sejenak di tengahnya

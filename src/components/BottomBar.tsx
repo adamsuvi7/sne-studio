@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { ChevronDown, Copy, LayoutGrid, Maximize, Minus, Plus, Trash2 } from 'lucide-react'
+import { ChevronDown, Copy, LayoutGrid, Maximize, Minus, Plus, Ruler, ShieldCheck, Smartphone, Trash2 } from 'lucide-react'
+import { SAFE } from '../engine/SliceOverlay'
 import { fitView, MAX_ZOOM, MIN_ZOOM, zoomTo } from '../engine/view'
 import { addPage, deletePage, duplicatePage, goPage, movePage } from '../stores/actions'
 import { findPage, useDoc } from '../stores/documentStore'
@@ -9,8 +10,9 @@ import { PageThumb } from './thumbs'
 
 export function BottomBar() {
   const doc = useDoc((s) => s.doc)!
-  const { pageId, zoom, set } = useUI()
+  const { pageId, zoom, rulers, safe, set } = useUI()
   const cur = findPage(doc, pageId)
+  const showRulers = rulers ?? !!cur.slideW
   const [drag, setDrag] = useState<string | null>(null)
   return (
     <footer className="bottombar">
@@ -38,7 +40,12 @@ export function BottomBar() {
             {[0.5, 1, 2].map((z) => <button key={z} type="button" className="menu-item" onClick={() => { zoomTo(z); close() }}>{z * 100}%</button>)}
           </>}
         </Popover>
+        <IconBtn label="Penggaris" active={showRulers} onClick={() => set({ rulers: !showRulers })}><Ruler size={16} /></IconBtn>
+        <Popover label="Area aman" width={210} align="end" className={`icon-btn${safe ? ' on' : ''}`} trigger={<ShieldCheck size={16} />}>
+          {(close) => ([null, 'instagram', 'tiktok'] as const).map((v) => <button key={v ?? 'off'} type="button" className="menu-item" aria-pressed={safe === v} onClick={() => { set({ safe: v }); close() }}>{v ? `Area aman ${SAFE[v].label}` : 'Tanpa area aman'}{safe === v && <kbd>aktif</kbd>}</button>)}
+        </Popover>
         <IconBtn label="Grid View" onClick={() => set({ modal: 'grid' })}><LayoutGrid size={16} /></IconBtn>
+        <IconBtn label="Swipe Preview" onClick={() => set({ modal: 'swipe' })}><Smartphone size={16} /></IconBtn>
         <IconBtn label="Fullscreen Preview" onClick={() => set({ modal: 'preview' })}><Maximize size={16} /></IconBtn>
       </div>
     </footer>

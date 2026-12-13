@@ -1,8 +1,8 @@
-import { loadImage } from '../lib/images'
+import { loadImage } from '../../lib/images'
 import { computeStats, extractPalette } from './lab'
 import type { GradeRequest } from './grade.worker'
-import type { ColorGradeConfig, GradeReference, LabStats } from './types'
-import type { Crop } from '../types'
+import { bakeLut, decodeInput, toCube, type Area } from './lut'
+import type { GradeParams, GradeReference, InputProfile, LabStats } from './types'
 
 let worker: Worker | null = null
 let seq = 0
@@ -44,9 +44,10 @@ function sample(img: HTMLImageElement, max: number): Uint8ClampedArray {
 }
 
 const statsCache = new Map<string, LabStats>()
-export async function statsFor(src: string): Promise<LabStats> {
-  let s = statsCache.get(src)
-  if (!s) statsCache.set(src, (s = computeStats(sample(await loadImage(src), 256))))
+export async function statsFor(src: string, input: InputProfile = 'srgb'): Promise<LabStats> {
+  const key = `${input}|${src}`
+  let s = statsCache.get(key)
+  if (!s) statsCache.set(key, (s = computeStats(sample(await loadImage(src), 256), input === 'srgb' ? undefined : (r, g, b) => decodeInput(input, r, g, b))))
   return s
 }
 
@@ -54,17 +55,17 @@ export async function referenceFrom(src: string, name: string): Promise<GradeRef
   return { name, stats: await statsFor(src), palette: extractPalette(sample(await loadImage(src), 160)) }
 }
 
-const FULL: Crop = { x: 0, y: 0, w: 1, h: 1 }
+const FULL: Area = { x: 0, y: 0, w: 1, h: 1 }
 
 /** Foto hasil grading dari gambar ORIGINAL. maxSide = Infinity untuk resolusi penuh. */
-export async function gradeImage(src: string, config: ColorGradeConfig, crop: Crop, maxSide: number, once = false): Promise<ImageBitmap> {
+export async function gradeImage(src: string, config: GradeParams, crop: Area, maxSide: number, once = false): Promise<ImageBitmap> {
   const img = await loadImage(src)
-  const stats = await statsFor(src)
+  const stats = await statsFor(src, config.input)
   const k = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight))
   const w = Math.max(1, Math.round(img.naturalWidth * k)), h = Math.max(1, Math.round(img.naturalHeight * k))
   const key = `${src}@${w}${once ? ':once' : ''}`
-  const base = { key, stats, config, crop: config.adjust.vignette ? crop : FULL, once }
-  const bitmap = () => createImageBitmap(img, { resizeWidth: w, resizeHeight: h, resizeQuality: 'high' })
+  const base = { key, stats, config, crop: config.film.vignette ? crop : FULL, once }
+  const bitmap = () => createImageBitmap(img, { premultiplyAlpha: 'none', ...(k < 1 ? { resizeWidth: w, resizeHeight: h, resizeQuality: 'high' } : {}) })
   if (!once && sent.has(key)) {
     const r = await call(base)
     if (r) return r // null = sudah tergusur dari cache worker
@@ -74,3 +75,6 @@ export async function gradeImage(src: string, config: ColorGradeConfig, crop: Cr
   if (!r) throw new Error('Mesin warna gagal memproses foto')
   return r
 }
+
+/** LUT .cube dari grading sebuah foto, untuk DaVinci atau Cravto Video. */
+export const cubeFor = async (src: string, g: GradeParams, title: string) => toCube(bakeLut(await statsFor(src, g.input), g), title, g.intensity / 100)

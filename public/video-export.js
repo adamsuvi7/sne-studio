@@ -246,7 +246,7 @@
     ["vExpSetup", "vExpRun", "vExpDone"].forEach((id) => $(id).classList.toggle("hidden", id !== which));
   }
   function renderPresets() {
-    $("vPresetGrid").innerHTML = PRESETS.map((p) => `<button type="button" class="vpreset${p === preset ? " on" : ""}" data-preset="${p.id}"><div class="text-xs font-bold">${p.name}</div><div class="text-[10.5px] text-[#737373] mt-0.5">${p.sub}</div></button>`).join("");
+    $("vPresetGrid").innerHTML = PRESETS.map((p) => `<button type="button" class="vpreset${p === preset ? " on" : ""}" data-preset="${p.id}"><div class="text-xs font-bold">${p.name}</div><div class="text-[10.5px] text-[var(--ink-muted)] mt-0.5">${p.sub}</div></button>`).join("");
   }
   function applyPreset(p) {
     preset = p;
@@ -274,8 +274,8 @@
     $("vExpInfo").innerHTML = `
       <div><b>${cfg.W}×${cfg.H}</b> · ${cfg.fps} fps · ${(cfg.bitrate / 1e6).toFixed(1)} Mbps · durasi ${D.toFixed(1)} dtk${parts > 1 ? ` · <b>${parts} file</b>` : ""}</div>
       <div>Perkiraan ukuran ±${mb < 1 ? mb.toFixed(1) : Math.round(mb)} MB · MP4 (H.264 + AAC)</div>
-      <div class="mt-1 text-[#737373]">${wc ? "Mode presisi: setiap frame dirender satu per satu, hasil tidak terpengaruh lag." : "Browser ini memakai mode perekaman real-time: biarkan tab tetap terbuka."}
-      ${over && !$("vExpSplit").checked ? `<br><b class="text-[#B42318]">Video lebih panjang dari ${preset.maxSec} dtk</b>: ${preset.name} akan memotongnya, centang potong otomatis di atas.` : ""}
+      <div class="mt-1 text-[var(--ink-muted)]">${wc ? "Mode presisi: setiap frame dirender satu per satu, hasil tidak terpengaruh lag." : "Browser ini memakai mode perekaman real-time: biarkan tab tetap terbuka."}
+      ${over && !$("vExpSplit").checked ? `<br><b class="text-[var(--err)]">Video lebih panjang dari ${preset.maxSec} dtk</b>: ${preset.name} akan memotongnya, centang potong otomatis di atas.` : ""}
       ${preset.id === "wastory" ? "<br>WhatsApp mengompres ulang video status; versi 1080p 30 fps ini memberi hasil paling tajam setelah dikompres." : ""}
       ${preset.id === "tiktok" ? "<br>Di TikTok aktifkan <b>Unggah HD</b> (Pengaturan → Penghematan data mati) agar 1080p 60 fps tidak diturunkan." : ""}
       ${preset.id === "reels" || preset.id === "igstory" || preset.id === "igpost" ? "<br>Di Instagram aktifkan <b>Unggah kualitas tertinggi</b> (Pengaturan → Kualitas media)." : ""}</div>`;
@@ -335,16 +335,16 @@
     vid.poster = results[0].thumb || "";
     vid.src = results[0].url;
     const canShare = navigator.canShare && results.every((r) => navigator.canShare({ files: [new File([r.blob], r.name, { type: r.blob.type })] }));
-    $("vExpFiles").innerHTML = `<div class="text-[11.5px] text-[#525252]">Selesai dalam ${Math.round(secs)} dtk · ${results[0].method}</div>` + results.map((r, i) => `
+    $("vExpFiles").innerHTML = `<div class="text-[11.5px] text-[var(--ink-secondary)]">Selesai dalam ${Math.round(secs)} dtk · ${results[0].method}</div>` + results.map((r, i) => `
       <div class="flex items-center gap-2 sne-panel-low p-2.5">
         ${r.thumb ? `<img src="${r.thumb}" alt="" class="vexp-thumb">` : ""}
-        <div class="min-w-0 flex-1"><div class="text-xs font-bold truncate">${r.name}</div><div class="text-[11px] text-[#737373]">${(r.blob.size / 1e6).toFixed(1)} MB</div></div>
+        <div class="min-w-0 flex-1"><div class="text-xs font-bold truncate">${r.name}</div><div class="text-[11px] text-[var(--ink-muted)]">${(r.blob.size / 1e6).toFixed(1)} MB</div></div>
         ${results.length > 1 ? `<button type="button" class="sne-btn-secondary px-2.5 py-1.5 text-[11px]" data-preview="${i}">Lihat</button>` : ""}
         <a class="sne-btn-primary px-3 py-1.5 text-[11px]" href="${r.url}" download="${r.name}">Unduh</a>
         ${canShare ? `<button type="button" class="sne-btn-secondary px-2.5 py-1.5 text-[11px]" data-share="${i}">Bagikan</button>` : ""}
       </div>`).join("") +
-      (results.some((r) => r.ext !== "mp4") ? `<p class="text-[11px] text-[#B42318]">Browser ini hanya bisa membuat WebM. Untuk MP4 yang diterima semua aplikasi, ekspor dari Chrome/Edge/Safari terbaru.</p>` : "") +
-      `<p class="text-[11px] text-[#737373]">Di iPhone: ketuk <b>Bagikan</b> → Simpan Video, atau langsung pilih Instagram/WhatsApp/TikTok.</p>`;
+      (results.some((r) => r.ext !== "mp4") ? `<p class="text-[11px] text-[var(--err)]">Browser ini hanya bisa membuat WebM. Untuk MP4 yang diterima semua aplikasi, ekspor dari Chrome/Edge/Safari terbaru.</p>` : "") +
+      `<p class="text-[11px] text-[var(--ink-muted)]">Di iPhone: ketuk <b>Bagikan</b> → Simpan Video, atau langsung pilih Instagram/WhatsApp/TikTok.</p>`;
   }
 
   $("vOpenExport").addEventListener("click", () => {

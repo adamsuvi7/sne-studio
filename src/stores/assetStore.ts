@@ -1,9 +1,10 @@
 import { create } from 'zustand'
 import type { AssetRecord, BrandKit, DesignDoc, TemplateDef } from '../types'
-import type { GradePreset } from '../color/types'
+import type { GradePreset } from '../engines/colorGrading/types'
 import { idb, readLegacyGallery } from '../lib/idb'
 import { isImageFile, prepareImageFile, registerAsset, unregisterAsset } from '../lib/images'
 import { uid } from '../lib/util'
+import { upgradeDoc, upgradePreset } from '../engine/migrate'
 import { useUI } from './uiStore'
 
 interface AssetState {
@@ -52,7 +53,7 @@ export const useAssets = create<AssetState>((set, get) => ({
         idb.all<AssetRecord>('assets'), idb.all<TemplateDef>('templates'), idb.all<GradePreset>('presets'), idb.get<BrandKit>('kv', 'brand'),
       ])
       assets.forEach(registerAsset)
-      set({ assets: assets.sort((a, b) => b.addedAt - a.addedAt), templates, presets, brand: brand ?? DEFAULT_BRAND, ready: true })
+      set({ assets: assets.sort((a, b) => b.addedAt - a.addedAt), templates: templates.map(upgradeDoc), presets: presets.map(upgradePreset), brand: brand ?? DEFAULT_BRAND, ready: true })
       void importLegacyGallery(get().addRecord).catch(() => {})
       void navigator.storage?.persist?.().catch(() => {})
     } catch {
@@ -82,6 +83,8 @@ export const useAssets = create<AssetState>((set, get) => ({
     set((s) => ({ assets: s.assets.filter((a) => a.id !== id) }))
     unregisterAsset(id)
     await persist(idb.del('assets', id))
+    // Mask subjek milik foto ini ikut dibuang
+    for (const m of get().assets.filter((a) => a.kind === 'mask' && a.name === `asset:${id}`)) await get().removeAsset(m.id)
   },
   saveTemplate: async (t) => { set((s) => ({ templates: [t, ...s.templates] })); await persist(idb.put('templates', t)) },
   removeTemplate: async (id) => { set((s) => ({ templates: s.templates.filter((t) => t.id !== id) })); await persist(idb.del('templates', id)) },

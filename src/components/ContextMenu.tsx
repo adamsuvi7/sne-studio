@@ -33,7 +33,7 @@ export function ContextMenu() {
     [allLocked ? 'Buka kunci' : 'Kunci', toggleLock], null,
     ['Bawa maju', () => reorder('forward')], ['Bawa mundur', () => reorder('backward')], ['Paling depan', () => reorder('front')], ['Paling belakang', () => reorder('back')], null,
     ['Tengah horizontal', () => align('center')], ['Tengah vertikal', () => align('middle')],
-    ...(objs.length === 1 && o.type === 'image' && o.originalSrc ? [null, ['Color Match', () => set({ panel: 'grade' })] as Item, ['Crop', () => set({ cropping: o.id }), undefined, o.locked] as Item, ['Jadikan latar halaman', imageToBackground] as Item] : []),
+    ...(objs.length === 1 && o.type === 'image' && o.originalSrc ? [null, ['CopyCat Grade', () => set({ panel: 'grade' })] as Item, ['Crop', () => set({ cropping: o.id }), undefined, o.locked] as Item, ['Jadikan latar halaman', imageToBackground] as Item] : []),
   ] : [
     ['Tempel di sini', pasteHere, 'Ctrl V', !clip], ['Pilih semua', () => select(currentPage().objects.filter((x) => !x.locked && !x.hidden).map((x) => x.id)), 'Ctrl A'], ['Tambah halaman', addPage],
   ]
