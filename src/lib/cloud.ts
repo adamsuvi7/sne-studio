@@ -1,18 +1,17 @@
 import { create } from 'zustand'
 
-// Dua nilai publik (aman di browser): alamat proyek Supabase dan kunci publishable/anon.
+// Dua alamat publik dari Neon (aman di browser): Neon Auth dan Data API.
 // Kosong = fitur akun mati dan aplikasi bekerja seperti dulu, hanya di browser.
-const URL_ = import.meta.env.VITE_SUPABASE_URL as string | undefined
-const KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined
-export const cloudConfigured = !!(URL_ && KEY)
+const AUTH_URL = import.meta.env.VITE_NEON_AUTH_URL as string | undefined
+const DATA_URL = import.meta.env.VITE_NEON_DATA_API_URL as string | undefined
+export const cloudConfigured = !!(AUTH_URL && DATA_URL)
 
-const make = () => import('@supabase/supabase-js').then(({ createClient }) => createClient(URL_!, KEY!, {
-  auth: { flowType: 'pkce', persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
-}))
+// API gaya Supabase dari SDK Neon: auth.signInWithPassword, auth.onAuthStateChange, from(), rpc()
+const make = () => import('@neon/neon-js/supabase').then(({ createClient }) => createClient({ auth: { url: AUTH_URL! }, dataApi: { url: DATA_URL! } }))
 let cp: ReturnType<typeof make> | null = null
-/** Pustaka Supabase baru diunduh bila fitur akun aktif. */
+/** Pustaka Neon baru diunduh bila fitur akun aktif. */
 export const client = () => (cp ??= make())
-export type Supabase = Awaited<ReturnType<typeof make>>
+export type Neon = Awaited<ReturnType<typeof make>>
 
 export type CloudStatus = 'off' | 'idle' | 'syncing' | 'error' | 'offline'
 export interface CloudUser { id: string; email?: string }
@@ -32,14 +31,26 @@ export const useCloud = create<CloudState>((set) => ({
   set: (p) => set(p),
 }))
 
-/** Kirim link masuk ke email. Akun dibuat otomatis saat pertama kali masuk. */
-export async function sendLoginLink(email: string) {
-  const sb = await client()
-  const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: `${location.origin}/` } })
-  if (error) throw error
+const MESSAGES: Record<string, string> = {
+  invalid_credentials: 'Email atau kata sandi salah',
+  user_already_exists: 'Email ini sudah terdaftar. Pilih Masuk.',
+  email_exists: 'Email ini sudah terdaftar. Pilih Masuk.',
+  weak_password: 'Kata sandi terlalu lemah',
+  email_address_invalid: 'Alamat email tidak valid',
+  over_request_rate_limit: 'Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi.',
+}
+const fail = (e: { code?: string; message?: string }) => new Error((e.code && MESSAGES[e.code]) || e.message || 'Gagal masuk')
+
+/** Masuk, atau buat akun baru, dengan email dan kata sandi. */
+export async function signInWithPassword(email: string, password: string, isNew: boolean) {
+  const db = await client()
+  const { error } = isNew
+    ? await db.auth.signUp({ email, password, options: { data: { displayName: email.split('@')[0] } } })
+    : await db.auth.signInWithPassword({ email, password })
+  if (error) throw fail(error)
 }
 
 export async function signOut() {
-  const sb = await client()
-  await sb.auth.signOut()
+  const db = await client()
+  await db.auth.signOut()
 }
