@@ -8,7 +8,7 @@ Editor desain grafis di browser (Vite, React 19, TypeScript, Zustand + Immer, Ko
 | --- | --- |
 | `npm run dev` | server lokal |
 | `npm run build` | cek TypeScript lalu build ke `dist/` |
-| `npm run lint` / `npm test` | ESLint / Vitest (`core.test.ts`, `studio.test.ts`) |
+| `npm run lint` / `npm test` | ESLint / Vitest (`core.test.ts`, `studio.test.ts`, `vision.test.ts`) |
 
 Push ke `main` otomatis ter-deploy ke Vercel (`vercel.json`: `npm ci`, `npm run build`, `dist`).
 

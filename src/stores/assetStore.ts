@@ -97,7 +97,7 @@ export const useAssets = create<AssetState>((set, get) => ({
     unregisterAsset(id)
     await persist(idb.del('assets', id))
     // Mask subjek milik foto ini ikut dibuang
-    for (const m of get().assets.filter((a) => (a.kind === 'mask' || a.kind === 'depth') && a.name === `asset:${id}`)) await get().removeAsset(m.id)
+    for (const m of get().assets.filter((a) => (a.kind === 'mask' || a.kind === 'depth') && a.name.startsWith(`asset:${id}`))) await get().removeAsset(m.id)
   },
   saveTemplate: async (t) => { set((s) => ({ templates: [t, ...s.templates] })); await persist(idb.put('templates', t)) },
   removeTemplate: async (id) => { set((s) => ({ templates: s.templates.filter((t) => t.id !== id) })); await persist(idb.del('templates', id)) },
