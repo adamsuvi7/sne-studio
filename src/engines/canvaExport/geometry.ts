@@ -2,6 +2,7 @@ import type { DesignObject, Fill } from '../../types'
 import { boxOf, intersects } from '../../engine/geometry'
 import { strokePath } from '../../engine/draw'
 import { tracePath } from '../../engine/paths'
+import { textPad } from '../../engine/textDraw'
 import type { Region } from '../../export/render'
 
 export type Seg = ['M' | 'L', number, number] | ['C', number, number, number, number, number, number] | ['Z']
@@ -66,8 +67,8 @@ export const splitColor = (c: string) => ({ hex: c.slice(1, 7).toUpperCase(), al
 export const solidOf = (f: Fill) => (f.kind === 'solid' ? splitColor(f.color) : null)
 
 /** Ruang di sekeliling objek untuk garis tepi, bayangan, dan ekor huruf. */
-export const padOf = (o: DesignObject) => o.type === 'image' && !o.shadow && !o.strokeWidth ? 0
-  : ('strokeWidth' in o ? o.strokeWidth : 0) + (o.shadow ? o.shadow.blur * 1.5 + Math.max(Math.abs(o.shadow.x), Math.abs(o.shadow.y)) : 0) + (o.type === 'text' ? o.fontSize * 0.6 : 0) + 1
+export const padOf = (o: DesignObject) => o.type === 'image' && !o.shadow && !o.strokeWidth && !o.tilt ? 0
+  : ('strokeWidth' in o ? o.strokeWidth : 0) + (o.shadow ? o.shadow.blur * 1.5 + Math.max(Math.abs(o.shadow.x), Math.abs(o.shadow.y)) : 0) + (o.type === 'text' ? textPad(o) : 0) + Math.abs(Math.tan(((o.tilt ?? 0) * Math.PI) / 180)) * o.width / 2 + 1
 /** Skala supaya foto dipanggang pada resolusi aslinya, dibatasi agar berkas tetap wajar. */
 export function bakeScale(o: DesignObject): number {
   const native = o.type === 'image' ? Math.max((o.crop.w * o.naturalW) / o.width, (o.crop.h * o.naturalH) / o.height) : 3

@@ -3,6 +3,7 @@ import { Group, Layer, Line, Rect, Shape, Stage, Transformer } from 'react-konva
 import type Konva from 'konva'
 import type { DesignObject, ImageObj, TextObj } from '../types'
 import { ensureFont, onFontReady } from '../lib/fonts'
+import { fontKeys } from './textLayout'
 import { isImageFile } from '../lib/images'
 import { clamp, isTyping, uid } from '../lib/util'
 import { cloneObjects, makeDraw } from './factory'
@@ -102,8 +103,8 @@ export function StageView() {
   useLayoutEffect(() => { if (fitMode) fitView() }, [fitMode, viewport, W, H, cur.id])
 
   // ---- font: ukur & gambar ulang begitu siap ----
-  const fonts = [...new Set(cur.objects.flatMap((o) => (o.type === 'text' ? [o.fontFamily] : [])))].join('|')
-  useEffect(() => { fonts.split('|').filter(Boolean).forEach((f) => void ensureFont(f)) }, [fonts])
+  const fonts = [...new Set(cur.objects.flatMap((o) => (o.type === 'text' ? fontKeys(o) : [])))].join('\n')
+  useEffect(() => { fonts.split('\n').filter(Boolean).forEach((f) => void ensureFont(f)) }, [fonts])
   useEffect(() => onFontReady(() => { useDoc.getState().remeasure(); content.current?.batchDraw() }), [])
 
   // ---- transformer mengikuti seleksi ----

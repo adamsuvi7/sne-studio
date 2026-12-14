@@ -1,5 +1,6 @@
 import { highlightWeight, labToLinear, linearToLab, shadowWeight, toGamma, toLinear, type Triple } from './lab'
-import type { FilmStock, GradeAdjust, GradeParams, InputProfile, LabStats } from './types'
+import { transportGrid } from './transport'
+import { FLAT_CURVE, HUES, type FilmStock, type GradeAdjust, type GradeParams, type InputProfile, type LabStats } from './types'
 
 // Semua operasi warna per-piksel dipanggang jadi satu LUT 3D. Shader (renderer.ts) tinggal membaca LUT itu,
 // jadi biaya per piksel tetap, dan LUT yang sama bisa diekspor sebagai .cube untuk video.
@@ -66,7 +67,11 @@ export function makeTransfer(src: LabStats, cfg: GradeParams): ((lab: Triple) =>
   const color = cfg.match.color / 100, toneK = cfg.match.tone / 100, split = cfg.match.split / 100
   if (!ref || (!color && !toneK && !split)) return null
   // Rasio dibatasi agar foto datar tidak meledak jadi noise
-  const ratio = ref.std.map((s, i) => clamp(s / Math.max(src.std[i], 1), 0.35, 2.5))
+  // Mood bawaan (tanpa sampel foto) lebih hati-hati: warna kecil yang sudah pekat tidak boleh jadi neon
+  const mood = !ref.samples?.length
+  const ratio = ref.std.map((s, i) => clamp(s / Math.max(src.std[i], 1), 0.35, mood && i ? 1.25 : 2.5))
+  // Rata-rata yang sangat berwarna biasanya isi foto (rumput, laut), bukan salah white balance: kalau dibuang seluruhnya, langit putih jadi ungu
+  const cast = Math.hypot(src.mean[1], src.mean[2]), keep = mood && cast > 7 ? 7 / cast : 1
   const tone = matchTone(src, ref)
   // Split tone = sisa tint tiap zona setelah tint rata-rata dipindahkan
   const dev = (zone: 'shadow' | 'mid' | 'highlight', i: 0 | 1) =>
@@ -80,8 +85,8 @@ export function makeTransfer(src: LabStats, cfg: GradeParams): ((lab: Triple) =>
     const ws = shadowWeight(L), wh = highlightWeight(L), wm = Math.max(0, 1 - ws - wh)
     return [
       mix(L, clamp(nL, 0, 100), toneK),
-      mix(a, (a - src.mean[1]) * ratio[1] + ref.mean[1], color) + ws * tint[0][0] + wm * tint[1][0] + wh * tint[2][0],
-      mix(b, (b - src.mean[2]) * ratio[2] + ref.mean[2], color) + ws * tint[0][1] + wm * tint[1][1] + wh * tint[2][1],
+      mix(a, (a - src.mean[1] * keep) * ratio[1] + ref.mean[1], color) + ws * tint[0][0] + wm * tint[1][0] + wh * tint[2][0],
+      mix(b, (b - src.mean[2] * keep) * ratio[2] + ref.mean[2], color) + ws * tint[0][1] + wm * tint[1][1] + wh * tint[2][1],
     ]
   }
 }
@@ -120,12 +125,58 @@ export function adjustLab(lab: Triple, adj: GradeAdjust): Triple {
   return [clamp(L, 0, 100), a, b]
 }
 
+// ---- HSL Mixer, Color Wheels, Curve ----
+const HUE_LIST = Object.entries(HUES) as [keyof typeof HUES, number][]
+/** Kurva halus monoton lewat lima titik (Hermite, kemiringan dibatasi supaya tidak berbalik). */
+export function curveAt(pts: number[], x: number): number {
+  const t = clamp(x, 0, 100) / 25, i = Math.min(3, Math.floor(t)), f = t - i
+  const d = (k: number) => pts[k + 1] - pts[k]
+  const slope = (k: number) => (k === 0 ? d(0) : k === 4 ? d(3) : d(k - 1) * d(k) <= 0 ? 0 : (2 * d(k - 1) * d(k)) / (d(k - 1) + d(k)))
+  const f2 = f * f, f3 = f2 * f
+  return (2 * f3 - 3 * f2 + 1) * pts[i] + (f3 - 2 * f2 + f) * slope(i) + (3 * f2 - 2 * f3) * pts[i + 1] + (f3 - f2) * slope(i + 1)
+}
+export function mixLab(lab: Triple, cfg: Pick<GradeParams, 'hsl' | 'wheels' | 'curve'>): Triple {
+  let [L, a, b] = lab
+  if (cfg.hsl) {
+    const c = Math.hypot(a, b), h = ((Math.atan2(b, a) * 180) / Math.PI + 360) % 360, sure = smooth(3, 14, c) // abu-abu tidak punya rona
+    let dh = 0, ds = 0, dl = 0
+    for (const [i, [name, at]] of HUE_LIST.entries()) {
+      const s = cfg.hsl[name]
+      if (!s) continue
+      // Segitiga halus ke rona tetangga: jumlah bobot semua rona selalu 1
+      const d = ((h - at + 540) % 360) - 180, next = HUE_LIST[(i + (d > 0 ? 1 : 7)) % 8][1], span = Math.abs(((next - at + 540) % 360) - 180)
+      const w = (1 - smooth(0, 1, Math.abs(d) / span)) * sure
+      dh += w * s[0] * 0.45; ds += (w * s[1]) / 100; dl += w * s[2] * 0.28
+    }
+    const r = ((h + dh) * Math.PI) / 180, k = c * Math.max(0, 1 + ds)
+    a = k * Math.cos(r); b = k * Math.sin(r)
+    L += dl * smooth(0, 12, L)
+  }
+  if (cfg.curve && cfg.curve.some((v, i) => v !== FLAT_CURVE[i])) L = curveAt(cfg.curve, L)
+  if (cfg.wheels) {
+    const ws = shadowWeight(L), wh = highlightWeight(L), z = { shadow: ws, mid: Math.max(0, 1 - ws - wh), highlight: wh }
+    for (const k of ['shadow', 'mid', 'highlight'] as const) {
+      const w = cfg.wheels[k]
+      if (!w) continue
+      const r = (w.hue * Math.PI) / 180
+      a += z[k] * w.amount * 0.32 * Math.cos(r); b += z[k] * w.amount * 0.32 * Math.sin(r); L += z[k] * w.light * 0.2
+    }
+  }
+  return [clamp(L, 0, 100), a, b]
+}
+
 // ---- Film Stock: kurva dan tint khas, bukan salinan profil merek mana pun ----
 const curve = (L: number, k: number) => { const t = clamp(L / 100, 0, 1); return 100 * (t + k * (t * t * (3 - 2 * t) - t)) }
 const LOOKS: Record<Exclude<FilmStock, 'none'>, (l: Triple) => Triple> = {
   warm: ([L, a, b]) => { const s = shadowWeight(L), h = highlightWeight(L); return [curve(L, 0.45) * 0.97 + 2, a * 1.06 + 2.5 * h - 1.5 * s + 1, b * 1.08 + 8 * h + 3] },
   crisp: ([L, a, b]) => { const s = shadowWeight(L); return [curve(L, 0.75), (a < 0 ? a * 1.18 : a * 0.96) - 2 * s - 0.5, (b < 0 ? b * 1.2 : b * 0.94) - 4 * s - 1] },
   noir: ([L]) => [curve(L, 1.25), 0, 0],
+  portra: ([L, a, b]) => { const s = shadowWeight(L), h = highlightWeight(L), t = skinWeight(L, a, b); return [curve(L, 0.18) * 0.93 + 5, a * (0.86 + 0.1 * t) + 1.2 * h + 0.8 * t, b * 0.88 + 4.5 * h + 2 - 1.5 * s] },
+  ektar: ([L, a, b]) => { const s = shadowWeight(L); return [curve(L, 0.6), (a > 0 ? a * 1.28 : a * 1.12) + 1, b * 1.2 - 2.5 * s + 1.5] },
+  velvia: ([L, a, b]) => { const c = Math.hypot(a, b), k = 1 + 0.5 * Math.exp(-c / 50); return [curve(L, 0.85) - 1, (a < 0 ? a * 1.08 : a) * k, b * k - (b < 0 ? 2 : 0)] },
+  cine: ([L, a, b]) => { const s = shadowWeight(L), h = highlightWeight(L), t = skinWeight(L, a, b); return [curve(L, 0.5) * 0.94 + 3, a * 0.9 - 6 * s * (1 - t) + 3 * h + 2 * t, b * 0.92 - 8 * s * (1 - t) + 8 * h + 2 * t] },
+  instant: ([L, a, b]) => { const s = shadowWeight(L), h = highlightWeight(L); return [curve(L, 0.1) * 0.84 + 10, a * 0.84 - 2.5 * s + 1.5 * h, b * 0.82 + 5 * h + 4 * s] },
+  silver: ([L, a, b]) => [clamp(curve(L, 0.7) + a * 0.12 + b * 0.06, 0, 100) * 0.97 + 2, 0.4, 1.6],
   matte: ([L, a, b]) => { const s = shadowWeight(L); return [10 + L * 0.82, a * 0.78 + 0.5, b * 0.8 - 3 * s + 2 * highlightWeight(L)] },
 }
 
@@ -147,15 +198,27 @@ function labGrid(p: InputProfile): Float32Array {
   return g
 }
 
+// Peniruan 3D cukup dihitung sekali per pasangan foto; menggeser slider lain memakai hasil yang sama
+let exactKey = '', exactGrid: Float32Array
+function exactFor(grid: Float32Array, input: InputProfile, src: LabStats, ref: LabStats): Float32Array | null {
+  if (!src.samples?.length || src.samples.length !== ref.samples?.length) return null
+  const key = `${input}|${src.samples.join()}|${ref.samples.join()}`
+  if (key !== exactKey) { exactGrid = transportGrid(grid, src.samples, ref.samples); exactKey = key }
+  return exactGrid
+}
+
 /** LUT RGB (gamma sRGB, 0..1) dengan urutan r tercepat. `src` = statistik foto setelah Input Profile Prep. */
 export function bakeLut(src: LabStats, cfg: GradeParams): Float32Array {
   const grid = labGrid(cfg.input), lut = new Float32Array(grid.length)
-  const transfer = makeTransfer(src, cfg)
+  const transfer = makeTransfer(src, cfg), ex = cfg.match.exact / 100, mC = cfg.match.color / 100, mT = cfg.match.tone / 100
+  const exact = cfg.reference && ex ? exactFor(grid, cfg.input, src, cfg.reference.stats) : null, mixer = cfg.hsl || cfg.wheels || cfg.curve
   const look = cfg.film.stock === 'none' ? null : LOOKS[cfg.film.stock], lookK = cfg.film.stockAmount / 100, skin = cfg.skin / 100
   for (let p = 0; p < grid.length; p += 3) {
     const from: Triple = [grid[p], grid[p + 1], grid[p + 2]]
     let lab = transfer ? transfer(from) : from
+    if (exact) lab = [mix(lab[0], mix(from[0], clamp(exact[p], 0, 100), mT), ex), mix(lab[1], mix(from[1], exact[p + 1], mC), ex), mix(lab[2], mix(from[2], exact[p + 2], mC), ex)]
     lab = adjustLab(lab, cfg.adjust)
+    if (mixer) lab = mixLab(lab, cfg)
     if (look) { const f = look(lab); lab = [mix(lab[0], f[0], lookK), mix(lab[1], f[1], lookK), mix(lab[2], f[2], lookK)] }
     if (skin) {
       const w = skinWeight(...from) * skin
@@ -187,7 +250,7 @@ function hash(x: number, y: number): number {
 
 /**
  * Cadangan CPU bila WebGL2 tidak ada atau foto melebihi batas tekstur GPU.
- * shortcut: tanpa halation dan bloom, tambahkan bila ada pengguna yang benar-benar jatuh ke jalur ini.
+ * shortcut: tanpa halation, bloom, dan simulasi kamera, tambahkan bila ada pengguna yang benar-benar jatuh ke jalur ini.
  */
 export function applyGradeCpu(data: Uint8ClampedArray, width: number, height: number, lut: Float32Array, cfg: GradeParams, crop: Area): void {
   const N = LUT_SIZE, N2 = N * N, scale = (N - 1) / 255, k = cfg.intensity / 100

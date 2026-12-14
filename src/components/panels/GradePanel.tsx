@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Columns2, Crosshair, Eye, FileDown, ImageUp, RotateCcw, Save, Trash2, X } from 'lucide-react'
 import type { ImageObj } from '../../types'
 import { newGrade, NO_FILM, ZERO_ADJUST, type FilmParams, type FilmStock, type GradeAdjust, type GradeParams, type GradePreset, type InputProfile } from '../../engines/colorGrading/types'
-import { MOODS } from '../../engines/colorGrading/presets'
+import { MOOD_GROUPS, MOODS } from '../../engines/colorGrading/presets'
 import { cubeFor, referenceFrom } from '../../engines/colorGrading/gradeClient'
 import { colorPatch, gradeAll, patchSelected, select, setGrade } from '../../stores/actions'
 import { useAssets } from '../../stores/assetStore'
@@ -11,15 +11,16 @@ import { useUI } from '../../stores/uiStore'
 import { download, safeName, uid } from '../../lib/util'
 import { IMAGE_ACCEPT, pickFiles, Slider } from '../ui'
 import { GradeThumb } from '../thumbs'
+import { ColorWheels, HslMixer, ToneCurve } from './ColorTools'
 
 const ADJUST: [keyof GradeAdjust, string, number][] = [
   ['exposure', 'Exposure', -100], ['contrast', 'Contrast', -100], ['highlights', 'Highlights', -100], ['shadows', 'Shadows', -100], ['whites', 'Whites', -100], ['blacks', 'Blacks', -100],
   ['temperature', 'Temperature', -100], ['tint', 'Tint', -100], ['saturation', 'Saturation', -100], ['vibrance', 'Vibrance', -100],
   ['fade', 'Fade / Matte', 0],
 ]
-const MATCH: [keyof GradeParams['match'], string][] = [['color', 'Warna'], ['tone', 'Tonal (gelap-terang)'], ['split', 'Split tone 3 arah']]
+const MATCH: [keyof GradeParams['match'], string][] = [['exact', 'Ketepatan 3D (sama persis)'], ['color', 'Warna'], ['tone', 'Tonal (gelap-terang)'], ['split', 'Split tone 3 arah']]
 const FILM: [Exclude<keyof FilmParams, 'stock' | 'stockAmount'>, string][] = [['grain', 'Grain'], ['grainSize', 'Ukuran grain'], ['halation', 'Halation'], ['bloom', 'Bloom / Diffusion'], ['vignette', 'Vignette']]
-const STOCK: [FilmStock, string][] = [['none', 'Tanpa film stock'], ['warm', 'Kodak-style Warm'], ['crisp', 'Fuji-style Crisp'], ['noir', 'Noir B&W'], ['matte', 'Matte Editorial']]
+const STOCK: [FilmStock, string][] = [['none', 'Tanpa film stock'], ['warm', 'Kodak-style Warm'], ['crisp', 'Fuji-style Crisp'], ['noir', 'Noir B&W'], ['matte', 'Matte Editorial'], ['portra', 'Portra-style Skin'], ['ektar', 'Ektar-style Vivid'], ['velvia', 'Velvia-style Landscape'], ['cine', 'Cinema Tungsten'], ['instant', 'Instant Film'], ['silver', 'Silver Gelatin B&W']]
 const INPUT: [InputProfile, string][] = [['srgb', 'Standard sRGB'], ['flat', 'Flat / Neutral'], ['slog3', 'Sony S-Log3'], ['applelog', 'Apple Log'], ['dlogm', 'DJI D-Log M (perkiraan)']]
 
 function Palette({ colors }: { colors: string[] }) {
@@ -44,7 +45,7 @@ export function GradePanel() {
   const doc = useDoc((s) => s.doc)!
   const { sel, pageId, split, pickRefFor, lastReference, set, notify } = useUI()
   const { presets, assets, upload, savePreset, removePreset } = useAssets()
-  const [name, setName] = useState<string | null>(null)
+  const [name, setName] = useState<string | null>(null), [group, setGroup] = useState('Semua')
   const images = findPage(doc, pageId).objects.filter((o): o is ImageObj => o.type === 'image' && !!o.originalSrc)
   const targets = images.filter((o) => sel.includes(o.id))
   const target = targets[0], ids = targets.map((o) => o.id)
@@ -54,7 +55,7 @@ export function GradePanel() {
 
   const change = (p: Partial<GradeParams>, tag?: string) => setGrade(ids, (c) => ({ ...(c ?? newGrade()), ...p }), tag)
   const applyPreset = (p: GradePreset) => {
-    setGrade(ids, () => structuredClone(p.config))
+    setGrade(ids, (c) => ({ ...structuredClone(p.config), camera: c?.camera })) // mood hanya warna: lensa yang sudah dipasang tetap
     if (p.config.reference) set({ lastReference: p.config.reference })
   }
   const matchTo = async (src: string, label: string) => {
@@ -106,9 +107,10 @@ export function GradePanel() {
       </section>
 
       <section>
-        <h4>Mood</h4>
+        <h4>Filter dan mood</h4>
+        <div className="tabs" role="group" aria-label="Kelompok mood">{['Semua', ...MOOD_GROUPS].map((g) => <button key={g} type="button" className={g === group ? 'on' : ''} aria-pressed={g === group} onClick={() => setGroup(g)}>{g}</button>)}</div>
         <div className="grid3">
-          {[...presets, ...MOODS].map((p) => (
+          {[...(group === 'Semua' ? presets : []), ...MOODS.filter((m) => group === 'Semua' || m.group === group)].map((p) => (
             <div key={p.id} className="preset">
               <button type="button" className={`tile${cfg.reference && cfg.reference.name === p.config.reference?.name ? ' on' : ''}`} onClick={() => applyPreset(p)}><GradeThumb src={target.originalSrc!} crop={target.crop} config={p.config} /><span className="ellipsis">{p.name}</span></button>
               {p.custom && <button type="button" className="del" aria-label={`Hapus preset ${p.name}`} onClick={() => void removePreset(p.id)}><Trash2 size={12} /></button>}
@@ -142,6 +144,10 @@ export function GradePanel() {
         <select className="field" aria-label="Profil input foto" value={cfg.input} onChange={(e) => change({ input: e.target.value as InputProfile })}>{INPUT.map(([v, l]) => <option key={v} value={v}>{`Input: ${l}`}</option>)}</select>
         {ADJUST.map(([k, label, min]) => <Slider key={k} label={label} min={min} max={100} value={cfg.adjust[k]} reset={0} onChange={(v) => nested('adjust', { [k]: v }, k)} />)}
       </section>
+
+      <ToneCurve cfg={cfg} change={change} />
+      <HslMixer cfg={cfg} change={change} />
+      <ColorWheels cfg={cfg} change={change} />
 
       <section>
         <div className="row between"><h4>Film</h4><button type="button" className="link" onClick={() => change({ film: { ...NO_FILM } })}>Nolkan</button></div>

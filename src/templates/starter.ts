@@ -2,6 +2,7 @@ import type { DesignObject, Fill, ImageObj, Page, TemplateDef, TextObj } from '.
 import { makeFrame, makeImage, makeLine, makePage, makeShape, makeText } from '../engine/factory'
 import { coverCrop } from '../engine/crop'
 import { editorialPage, HEIGHT, SLIDE } from './editorial'
+import { INSTAGRAM, instagramTemplates } from './instagram'
 import { newGrade } from '../engines/colorGrading/types'
 
 // Template = data JSON berskema TemplateDef. Fungsi pendek di bawah hanya menyingkat penulisan objeknya.
@@ -25,11 +26,12 @@ const page = (background: string | Fill, ...objects: DesignObject[]): Page => ma
 const tpl = (id: string, name: string, category: string, width: number, height: number, ...pages: Page[]): TemplateDef => ({ id, name, category, width, height, pages })
 
 const POST = 'Instagram Post', STORY = 'Story / Reels', A4 = 'Poster A4', YT = 'YouTube Thumbnail', DECK = 'Presentation 16:9', CARD = 'Business Card', CAROUSEL = 'Seamless Carousel'
-export const CATEGORIES = [CAROUSEL, POST, STORY, A4, YT, DECK, CARD]
+export const CATEGORIES = [INSTAGRAM, CAROUSEL, POST, STORY, A4, YT, DECK, CARD]
 /** Satu kanvas panorama yang dipotong menjadi beberapa slide. */
 const pano = (slides: number, w: number, h: number, background: string, ...objects: DesignObject[]): Page => ({ ...page(background, ...objects), width: w * slides, height: h, slideW: w })
 
 export const STARTERS: TemplateDef[] = [
+  ...instagramTemplates(),
   tpl('editorial-13', 'Editorial Story Carousel (13 Slides — 3:4)', CAROUSEL, SLIDE, HEIGHT, editorialPage()),
   tpl('pano-trip', 'Panorama Perjalanan', CAROUSEL, 1080, 1350, pano(3, 1080, 1350, STONE,
     t('Tiga hari di kota tanpa rencana', 70, 60, 3100, 190, { fontFamily: 'Instrument Serif', color: INK, lineHeight: 1 }),

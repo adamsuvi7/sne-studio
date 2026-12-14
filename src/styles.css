@@ -168,6 +168,9 @@ input.zoom { width: 110px; }
 .grid5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .grid2 .btn { justify-content: flex-start; padding: 0 10px; }
 .tile { display: grid; place-items: center; width: 100%; border-radius: var(--r); background: var(--work-2); border: 1px solid var(--line); overflow: hidden; }
+/* Elemen putih tetap terlihat di tema terang */
+.dim .tile { background: #52525B; }
+.dim .tile:hover { background: #63636C; }
 .tile:hover { border-color: var(--text-3); background: var(--hover); }
 .tile.on { border-color: var(--text); box-shadow: inset 0 0 0 1px var(--text); }
 .tile > span { width: 100%; padding: 4px 6px 5px; font-size: 11px; text-align: center; }
@@ -364,3 +367,43 @@ input.zoom { width: 110px; }
 .tt-foot .dots { margin-top: 5px; }
 
 @media (max-width: 820px) { .ruler, .ruler.corner { display: none; } }
+
+/* Pemilih font dan gaya per kata */
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0 4px; }
+.tabs button { padding: 4px 9px; border-radius: 999px; font-size: 12px; color: var(--text-2); border: 1px solid var(--line); }
+.tabs button:hover { color: var(--text); }
+.tabs button.on { background: var(--active); color: var(--text); }
+.popover > .btn { width: 100%; margin-top: 8px; }
+.toolbar .field.weight { width: 104px; }
+.stack .field.weight { flex: 1; min-width: 0; }
+.words { display: flex; flex-wrap: wrap; gap: 5px; max-height: 168px; overflow: auto; }
+.words button { padding: 4px 9px; border-radius: 6px; border: 1px solid var(--line); background: var(--work-2); max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.words.letter { gap: 3px; }
+.words.letter button { min-width: 26px; padding: 4px 6px; }
+.words button:hover { background: var(--hover); }
+.words button.on { border-color: var(--text); box-shadow: inset 0 0 0 1px var(--text); }
+.grid4 .tile.fx b { font-size: 20px; }
+.grid4 .tile.fx > span { padding: 4px 2px 5px; }
+.btn.on { border-color: var(--text); box-shadow: inset 0 0 0 1px var(--text); }
+
+/* Foto Pro, alat warna, rapikan tepi */
+.focus-pick { position: relative; display: block; width: 100%; border-radius: var(--r); overflow: hidden; border: 1px solid var(--line); cursor: crosshair; }
+.focus-pick img { display: block; width: 100%; }
+.focus-pick span { position: absolute; left: 8px; bottom: 8px; display: flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 999px; background: rgb(0 0 0 / 0.6); color: #fff; font-size: 11px; pointer-events: none; }
+.hues { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; }
+.hues button { aspect-ratio: 1; border-radius: 50%; color: #fff; font-size: 18px; line-height: 1; border: 2px solid transparent; }
+.hues button.on { border-color: var(--panel); box-shadow: 0 0 0 2px var(--text); }
+.wheel { position: relative; width: 150px; aspect-ratio: 1; margin: 4px auto; border-radius: 50%; touch-action: none; cursor: crosshair; border: 1px solid var(--line); background: radial-gradient(closest-side, #808080, transparent), conic-gradient(from 90deg, #f2668b, #c06ee0, #6d86f0, #21a5c9, #1fae85, #7fa82f, #cf9432, #f2668b); }
+.wheel i { position: absolute; width: 14px; height: 14px; margin: -7px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.5); pointer-events: none; }
+.curve { width: 100%; height: 150px; border: 1px solid var(--line); border-radius: var(--r); background: var(--work-2); touch-action: none; cursor: ns-resize; overflow: visible; }
+.curve .grid { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.curve polyline { fill: none; stroke: var(--text); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.curve ellipse { fill: var(--panel); stroke: var(--text); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.cutout-tools { flex-wrap: wrap; align-items: end; gap: 14px; }
+.cutout-tools .slider { width: 170px; }
+.cutout-tools .toggle { flex: none; gap: 10px; }
+.cutout { display: grid; place-items: center; border-radius: var(--r); overflow: hidden; background: repeating-conic-gradient(#d4d4d8 0 25%, #fafafa 0 50%) 0 0 / 22px 22px; }
+.cutout span { position: relative; overflow: hidden; display: block; }
+.cutout canvas { display: block; max-width: 100%; max-height: 62dvh; touch-action: none; cursor: none; }
+.cutout i { position: absolute; transform: translate(-50%, -50%); border-radius: 50%; border: 1.5px solid #fff; outline: 1px solid #000; opacity: 0; pointer-events: none; }
+.row.end { justify-content: flex-end; }

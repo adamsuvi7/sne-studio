@@ -1,4 +1,3 @@
-import { useEffect, useRef } from 'react'
 import {
   Anchor, Award, Bike, Bookmark, Cake, Calendar, Camera, Car, Clock, Cloud, Coffee, Crown, Diamond, Feather, Flame, Flower2, Gift, Globe, Heart, House, Leaf, Lightbulb, Mail, MapPin, Megaphone, Moon, Mountain, Music,
   Phone, Plane, Quote, Rocket, ShoppingBag, Smile, Sparkles, Star, Sun, ThumbsUp, Ticket, Trees, Trophy, Umbrella, Utensils, Wifi, Zap, type LucideIcon,
@@ -7,12 +6,11 @@ import { SHAPES, type DesignObject, type LineObj, type Mask, type ShapeKind } fr
 import { makeFrame, makeIcon, makeLine, makeShape } from '../../engine/factory'
 import { tracePath } from '../../engine/paths'
 import { drawObject } from '../../engine/draw'
-import { startDnd } from '../../engine/StageView'
-import { addObjects } from '../../stores/actions'
 import { findPage, useDoc } from '../../stores/documentStore'
 import { useUI } from '../../stores/uiStore'
-import { boxOf, unionBox } from '../../engine/geometry'
 import { BLUE, calendar, chatBubble, cup, dashedArrow, loopArrow, markerOval, markerUnderline, noInternet, pin, RED, runner, smiley, WHITE, YELLOW } from '../../templates/stickers'
+import * as k from '../../templates/kit'
+import { DragTile, inkOf, ObjectsTile, Preview } from '../Tiles'
 import { frameOf, sizeOf } from '../../engine/size'
 import { uid } from '../../lib/util'
 
@@ -24,7 +22,7 @@ const ICONS: [string, LucideIcon][] = Object.entries({
 })
 const SHAPE_NAMES: Record<ShapeKind, string> = {
   rect: 'Persegi', ellipse: 'Lingkaran', triangle: 'Segitiga', diamond: 'Belah ketupat', pentagon: 'Segi lima', hexagon: 'Segi enam', star: 'Bintang', burst: 'Stempel',
-  heart: 'Hati', arch: 'Lengkung', bubble: 'Balon percakapan', chatL: 'Chat masuk', chatR: 'Chat keluar', arrow: 'Panah blok', plus: 'Plus', blob: 'Organik',
+  heart: 'Hati', arch: 'Lengkung', bubble: 'Balon percakapan', chatL: 'Chat masuk', chatR: 'Chat keluar', arrow: 'Panah blok', plus: 'Plus', blob: 'Organik', speech: 'Balon lonjong', cursor: 'Panah geser',
 }
 
 /** Ubah isi <svg> ikon menjadi satu path, supaya warna dan tebalnya bisa diubah di canvas. */
@@ -49,43 +47,11 @@ function svgToPath(svg: SVGSVGElement): string {
   }).join('')
 }
 
-/** Ubin yang bisa diklik (ke tengah halaman) atau diseret ke canvas. */
-function DragTile({ make, label, children }: { make: (el: HTMLElement) => DesignObject[]; label: string; children: React.ReactNode }) {
-  return (
-    <button
-      type="button" className="tile" title={label} aria-label={label} draggable
-      onClick={(e) => addObjects(make(e.currentTarget))}
-      onDragStart={(e) => startDnd(e, { kind: 'objects', objects: make(e.currentTarget) })}
-    >{children}</button>
-  )
-}
-
-function Preview({ draw }: { draw: (ctx: CanvasRenderingContext2D) => void }) {
-  const ref = useRef<HTMLCanvasElement>(null)
-  useEffect(() => {
-    const c = ref.current!, ctx = c.getContext('2d')!
-    const paint = () => {
-      ctx.setTransform(1, 0, 0, 1, 0, 0)
-      ctx.clearRect(0, 0, c.width, c.height)
-      ctx.setTransform(2, 0, 0, 2, 12, 12)
-      ctx.fillStyle = ctx.strokeStyle = getComputedStyle(c).color
-      draw(ctx)
-    }
-    paint()
-    const mo = new MutationObserver(paint)
-    mo.observe(document.documentElement, { attributeFilter: ['data-theme'] })
-    return () => mo.disconnect()
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- gambarnya statis
-  }, [])
-  return <canvas ref={ref} width={112} height={112} className="mini" />
-}
-
 const LINES: [string, Partial<LineObj>][] = [['Garis', {}], ['Putus-putus', { dash: 'dashed' }], ['Titik', { dash: 'dotted' }], ['Panah', { endArrow: true }], ['Panah dua arah', { startArrow: true, endArrow: true }]]
 const FRAMES: [string, Mask, number, number][] = [
   ['lingkaran', 'ellipse', 1, 1], ['membulat', 'rounded', 1, 1], ['lengkung', 'arch', 0.75, 1], ['polaroid', 'polaroid', 0.84, 1],
   ['hati', 'heart', 1, 0.92], ['segi enam', 'hexagon', 1, 0.87], ['bintang', 'star', 1, 1], ['persegi', 'none', 1, 1],
 ]
-const INK = '#A1A1AA'
 /** Stiker seukuran u; warnanya putih seperti di template, kecuali yang memang berwarna. */
 const STICKERS: [string, (u: number) => DesignObject[]][] = [
   ['Gelembung chat putih', (u) => chatBubble('Tulis pesan', 0, 0, u * 1.5, u * 0.16, 'L', WHITE, '#0A0A0A')], ['Gelembung chat biru', (u) => chatBubble('Tulis balasan', 0, 0, u * 1.5, u * 0.16, 'R', BLUE, WHITE)],
@@ -93,18 +59,22 @@ const STICKERS: [string, (u: number) => DesignObject[]][] = [
   ['Oval sorotan', (u) => [markerOval(0, 0, u * 1.4, u * 0.6, YELLOW, u * 0.035)]], ['Garis bawah coretan', (u) => [markerUnderline(0, 0, u * 1.4, RED, u * 0.035)]],
   ['Panah putus-putus', (u) => [dashedArrow(0, 0, u)]], ['Panah melingkar', (u) => [loopArrow(0, 0, u)]], ['Figur berlari', (u) => [runner(0, 0, u)]], ['Wajah tersenyum', (u) => [smiley(0, 0, u * 0.8)]], ['Sketsa cangkir', (u) => [cup(0, 0, u)]], ['Pin lokasi', (u) => [pin(0, 0, u * 0.5)]],
 ]
-/** Pratinjau ubin: muat di 44 px, dan doodle putih dibuat abu supaya terlihat di tema terang. */
-function drawFit(c: CanvasRenderingContext2D, objs: DesignObject[]) {
-  const b = unionBox(objs.map(boxOf)), k = 44 / Math.max(b.w, b.h)
-  c.translate(22 - (b.w * k) / 2, 22 - (b.h * k) / 2)
-  c.scale(k, k)
-  for (const o of objs) {
-    c.save()
-    c.translate(o.x - b.x, o.y - b.y)
-    drawObject(c, o.type === 'icon' && o.color === WHITE ? { ...o, color: INK, strokeWidth: o.strokeWidth * 1.4 } : o, null)
-    c.restore()
-  }
-}
+/** Kartu bergaya antarmuka ponsel dan peramban; foto di dalamnya frame kosong yang siap diisi. */
+const CARDS: [string, (u: number) => DesignObject[]][] = [
+  ['Jendela teks', (u) => k.windowCard(0, 0, u * 1.6, u * 0.95)], ['Kartu pengingat', (u) => k.alertCard(0, 0, u * 2)], ['Kartu bagikan foto', (u) => k.shareCard(0, 0, u * 1.2)], ['Pemutar musik', (u) => k.player(0, 0, u * 1.1)],
+  ['Kartu kutipan', (u) => k.quoteCard(0, 0, u * 1.3, u * 1.3, 'Tulis kalimat\nyang paling\nkamu ingat.')], ['Balon kata', (u) => k.speech(0, 0, u * 1.9, u * 0.5, 'Tulis isi hatimu di sini')], ['Notifikasi kaca', (u) => k.notification(0, 0, u * 2.2, 'Waktu terbaik itu bukan soal momen,\ntapi soal keberanian memulai.')], ['Widget jam', (u) => k.clockCard(0, 0, u * 1.6)],
+  ['Jam analog', (u) => k.analog(0, 0, u * 0.7, 10, 8)], ['Widget baterai', (u) => k.battery(0, 0, u * 0.8, 68)], ['Widget cuaca', (u) => k.weather(0, 0, u * 0.7, '20', k.SKY)], ['Kartu rentang', (u) => k.rangeCard(0, 0, u * 1.8)],
+  ['Kartu profil', (u) => k.profileStats(0, 0, u * 1.8)], ['Chip profil', (u) => k.profileChip(0, 0, u * 1.2)], ['Bingkai postingan', (u) => k.postFrame(0, 0, u * 1.8)], ['Foto profil bulat', (u) => [k.avatar(undefined, 0, 0, u * 0.6)]],
+  ['Kolom pencarian', (u) => k.search('Cari tempat', 0, 0, u * 1.6, u * 0.24, { fill: '#FFFFFF', color: k.K })], ['Bilah peramban', (u) => k.browserBar('Judul halaman', 0, 0, u * 2.2)], ['Bilah gaya', (u) => k.toolBar(0, 0, u * 1.6)], ['Nomor halaman', (u) => k.pager(0, 0, u * 1.5)],
+]
+/** Navigasi, label, dan lambang. */
+const DECOR: [string, (u: number) => DesignObject[]][] = [
+  ['Menu teks', (u) => k.nav(['Feed', 'Reels', 'Journey'], 0, 0, u * 0.1)], ['Menu dengan pil', (u) => k.nav(['Feed', 'Reels', 'Live'], 0, 0, u * 0.1, { look: 'pill' })], ['Menu bergaris', (u) => k.nav(['FEED', 'REELS', 'LIVE'], 0, 0, u * 0.09, { look: 'line', italic: true, font: 'Montserrat' })], ['Label pil', (u) => k.pill('JAWA TENGAH', 0, 0, u, u * 0.2)],
+  ['Tanggal', (u) => k.dateChip('04', 'JULI', 0, 0, u * 0.26)], ['Label elips', (u) => k.ellipseTag('Sharing Inspiration', 0, 0, u * 1.2)], ['Garis keterangan', (u) => k.tagline('VISUAL JOURNEY', 'NAMA TEMPAT', 0, 0, u * 0.1)], ['Kaki halaman', (u) => k.footer(0, 0, u * 2)],
+  ['Tombol panah', (u) => k.button('next', 0, 0, u * 0.25)], ['Geser dengan jari', (u) => k.swipeHand(0, 0, u * 0.4)], ['Panah lengkung', (u) => [k.curveArrow(0, 0, u * 0.6)]], ['Tab samping', (u) => k.sideTab('Geser lanjut', 0, 0, u * 0.25, u * 2)],
+  ['Garis gunung', (u) => [k.mountain(0, 0, u)]], ['Puncak gunung', (u) => [k.peaks(0, 0, u * 0.6)]], ['Kilau', (u) => [k.sparkle(0, 0, u * 0.3)]], ['Asterisk', (u) => [k.asterisk(0, 0, u * 0.3)]],
+  ['Tanda kutip', (u) => [k.quoteMark(0, 0, u * 0.3)]], ['Centang biru', (u) => k.verified(0, 0, u * 0.25)], ['Lambang nama', (u) => k.brandMark(0, 0, u * 0.6)], ['Contoh warna', (u) => k.swatches(0, 0, u)],
+]
 type Cell = [number, number, number, number] // x, y, w, h sebagai pecahan halaman
 const T = 1 / 3
 const GRIDS: [string, Cell[]][] = [
@@ -118,7 +88,7 @@ const GRIDS: [string, Cell[]][] = [
 
 export function ElementsPanel() {
   const doc = useDoc((s) => s.doc)!, pageId = useUI((s) => s.pageId)
-  const { width: PW, height: PH } = frameOf(sizeOf(doc, findPage(doc, pageId)))
+  const page = findPage(doc, pageId), { width: PW, height: PH } = frameOf(sizeOf(doc, page)), ink = inkOf(page)
   const u = Math.min(PW, PH) * 0.3
   const collage = (cells: Cell[]) => {
     const g = Math.min(PW, PH) * 0.015, groupId = uid(), W = PW - g, H = PH - g
@@ -136,8 +106,14 @@ export function ElementsPanel() {
           </DragTile>
         ))}
       </div></section>
-      <section><h4>Doodle dan stiker</h4><div className="grid4">
-        {STICKERS.map(([n, make]) => <DragTile key={n} label={n} make={() => make(u)}><Preview draw={(c) => drawFit(c, make(100))} /></DragTile>)}
+      <section><h4>Doodle dan stiker</h4><div className="grid4 dim">
+        {STICKERS.map(([n, make]) => <ObjectsTile key={n} label={n} make={make} u={u} ink={ink} />)}
+      </div></section>
+      <section><h4>Kartu antarmuka</h4><p className="muted">Teks di dalamnya bisa diganti, fotonya tinggal diseret ke frame.</p><div className="grid3 dim">
+        {CARDS.map(([n, make]) => <ObjectsTile key={n} label={n} make={make} u={u} w={84} h={72} />)}
+      </div></section>
+      <section><h4>Menu, label, dan lambang</h4><div className="grid4 dim">
+        {DECOR.map(([n, make]) => <ObjectsTile key={n} label={n} make={make} u={u} ink={ink} />)}
       </div></section>
       <section><h4>Frame foto</h4><p className="muted">Seret foto ke dalamnya. Klik ganda untuk menggeser isinya.</p><div className="grid4">
         {FRAMES.map(([n, m, w, h]) => (

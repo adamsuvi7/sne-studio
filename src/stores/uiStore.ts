@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import type { DesignObject } from '../types'
 import type { GradeReference } from '../engines/colorGrading/types'
 
-export type Panel = 'templates' | 'elements' | 'text' | 'uploads' | 'grade' | 'automate' | 'layers' | 'draw' | 'brand' | 'position' | 'effects'
+export type Panel = 'templates' | 'elements' | 'text' | 'uploads' | 'grade' | 'photo' | 'automate' | 'layers' | 'draw' | 'brand' | 'position' | 'effects'
 export type DrawTool = 'pen' | 'marker' | 'highlighter'
 
 interface UIState {
@@ -30,7 +30,7 @@ interface UIState {
   styleClip: DesignObject | null
   clip: { objects: DesignObject[]; token: string } | null
   menu: { x: number; y: number } | null
-  modal: 'export' | 'resize' | 'grid' | 'preview' | 'carousel' | 'swipe' | null
+  modal: 'export' | 'resize' | 'grid' | 'preview' | 'carousel' | 'swipe' | 'cutout' | null
   /** Pekerjaan latar yang sedang jalan, ditampilkan sebagai status */
   busy: string | null
   /** null = otomatis: hanya tampil pada panorama */

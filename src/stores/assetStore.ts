@@ -3,6 +3,7 @@ import type { AssetRecord, BrandKit, DesignDoc, TemplateDef } from '../types'
 import type { GradePreset } from '../engines/colorGrading/types'
 import { idb, readLegacyGallery } from '../lib/idb'
 import { isImageFile, prepareImageFile, registerAsset, unregisterAsset } from '../lib/images'
+import { registerFont } from '../lib/fonts'
 import { uid } from '../lib/util'
 import { upgradeDoc, upgradePreset } from '../engine/migrate'
 import { useUI } from './uiStore'
@@ -15,6 +16,7 @@ interface AssetState {
   brand: BrandKit
   load: () => Promise<void>
   upload: (files: Iterable<File>, kind?: AssetRecord['kind']) => Promise<AssetRecord[]>
+  uploadFonts: (files: Iterable<File>) => Promise<AssetRecord[]>
   addRecord: (a: AssetRecord) => Promise<void>
   removeAsset: (id: string) => Promise<void>
   saveTemplate: (t: TemplateDef) => Promise<void>
@@ -53,6 +55,7 @@ export const useAssets = create<AssetState>((set, get) => ({
         idb.all<AssetRecord>('assets'), idb.all<TemplateDef>('templates'), idb.all<GradePreset>('presets'), idb.get<BrandKit>('kv', 'brand'),
       ])
       assets.forEach(registerAsset)
+      for (const a of assets) if (a.kind === 'font') void registerFont(a).catch(() => {})
       set({ assets: assets.sort((a, b) => b.addedAt - a.addedAt), templates: templates.map(upgradeDoc), presets: presets.map(upgradePreset), brand: brand ?? DEFAULT_BRAND, ready: true })
       void importLegacyGallery(get().addRecord).catch(() => {})
       void navigator.storage?.persist?.().catch(() => {})
@@ -79,12 +82,22 @@ export const useAssets = create<AssetState>((set, get) => ({
     }
     return out
   },
+  uploadFonts: async (files) => {
+    const out: AssetRecord[] = []
+    for (const f of files) {
+      // Nama ini masuk ke CSS dan file ekspor, jadi hanya huruf, angka, spasi, dan tanda hubung
+      const name = f.name.replace(/\.\w+$/, '').replace(/[^\p{L}\p{N} -]+/gu, ' ').trim() || 'Font saya'
+      const rec: AssetRecord = { id: uid(), name, kind: 'font', width: 0, height: 0, blob: f, addedAt: Date.now() }
+      try { await registerFont(rec); await get().addRecord(rec); out.push(rec) } catch { useUI.getState().notify(`"${f.name}" bukan file font yang bisa dibaca`, true) }
+    }
+    return out
+  },
   removeAsset: async (id) => {
     set((s) => ({ assets: s.assets.filter((a) => a.id !== id) }))
     unregisterAsset(id)
     await persist(idb.del('assets', id))
     // Mask subjek milik foto ini ikut dibuang
-    for (const m of get().assets.filter((a) => a.kind === 'mask' && a.name === `asset:${id}`)) await get().removeAsset(m.id)
+    for (const m of get().assets.filter((a) => (a.kind === 'mask' || a.kind === 'depth') && a.name === `asset:${id}`)) await get().removeAsset(m.id)
   },
   saveTemplate: async (t) => { set((s) => ({ templates: [t, ...s.templates] })); await persist(idb.put('templates', t)) },
   removeTemplate: async (id) => { set((s) => ({ templates: s.templates.filter((t) => t.id !== id) })); await persist(idb.del('templates', id)) },

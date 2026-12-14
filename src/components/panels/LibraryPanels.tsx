@@ -3,7 +3,7 @@ import {
   AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignStartHorizontal, AlignStartVertical, ArrowDown, ArrowUp, Brush, ChevronsDown, ChevronsUp,
   Highlighter, PenTool, Plus, Trash2, Upload, X,
 } from 'lucide-react'
-import type { AssetRecord, DesignObject, TemplateDef, TextEffect, TextObj } from '../../types'
+import type { AssetRecord, DesignObject, TemplateDef, TextObj } from '../../types'
 import { CATEGORIES, STARTERS } from '../../templates/starter'
 import { SIZES } from '../../templates/sizes'
 import { clonePage, makeText } from '../../engine/factory'
@@ -12,13 +12,15 @@ import { naturalWidth } from '../../engine/textLayout'
 import { startDnd } from '../../engine/StageView'
 import { srcUrl } from '../../lib/images'
 import { cssFamily, ensureFont } from '../../lib/fonts'
+import { TITLES } from '../../templates/kit'
+import { inkOf, ObjectsTile } from '../Tiles'
 import { uid } from '../../lib/util'
-import { addObjects, align, insertImage, patchObjects, patchSelected, reorder, type Edge } from '../../stores/actions'
+import { addObjects, align, insertImage, patchObjects, reorder, type Edge } from '../../stores/actions'
 import { assetInUse, useAssets } from '../../stores/assetStore'
 import { findPage, useDoc } from '../../stores/documentStore'
 import { useUI, type DrawTool } from '../../stores/uiStore'
 import { ColorButton, ColorEditor, IMAGE_ACCEPT, NumField, pickFiles, Segment, Slider } from '../ui'
-import { FontPicker } from '../ContextToolbar'
+import { FontPicker } from '../FontPicker'
 import { TemplateThumb } from '../thumbs'
 
 // ---------------- Templates ----------------
@@ -99,6 +101,7 @@ export function TextPanel() {
       <button type="button" className="add-text h" style={{ fontFamily: cssFamily(headingFont) }} onClick={() => void add({ text: 'Tambah judul', fontSize: 96, bold: true, fontFamily: headingFont })}>Tambah judul</button>
       <button type="button" className="add-text s" style={{ fontFamily: cssFamily(headingFont) }} onClick={() => void add({ text: 'Tambah subjudul', fontSize: 54, bold: true, fontFamily: headingFont })}>Tambah subjudul</button>
       <button type="button" className="add-text b" style={{ fontFamily: cssFamily(bodyFont) }} onClick={() => void add({ text: 'Tambah isi teks', fontSize: 32, fontFamily: bodyFont })}>Tambah isi teks</button>
+      <section><h4>Judul siap pakai</h4><div className="grid2 dim">{TITLES.map(([n, make]) => <ObjectsTile key={n} label={n} make={make} u={Math.min(f.width, f.height) * 0.3} ink={inkOf(findPage(doc, pageId))} w={128} h={76} />)}</div></section>
       <section><h4>Pasangan font</h4>{PAIRS.map((p) => <PairCard key={p.name} pair={p} onClick={() => void addPair(p)} />)}</section>
     </div>
   )
@@ -156,7 +159,7 @@ export function UploadsPanel() {
 }
 
 export function BrandPanel() {
-  const { brand, setBrand, assets, upload } = useAssets()
+  const { brand, setBrand, assets, upload, removeAsset } = useAssets(), fonts = assets.filter((a) => a.kind === 'font')
   const applyFonts = () => useDoc.getState().edit((d) => {
     const big = Math.min(d.width, d.height) * 0.045 // batas ukuran antara judul dan isi
     for (const p of d.pages) for (const o of p.objects) if (o.type === 'text') o.fontFamily = o.fontSize >= big ? brand.headingFont : brand.bodyFont
@@ -176,6 +179,7 @@ export function BrandPanel() {
       </section>
       <section><h4>Font judul</h4><FontPicker value={brand.headingFont} onChange={(headingFont) => setBrand({ headingFont })} /></section>
       <section><h4>Font isi</h4><FontPicker value={brand.bodyFont} onChange={(bodyFont) => setBrand({ bodyFont })} /><button type="button" className="btn" onClick={applyFonts}>Terapkan font ke desain ini</button></section>
+      {fonts.length > 0 && <section><h4>Font yang diunggah</h4>{fonts.map((f) => <div key={f.id} className="row between"><span className="ellipsis" style={{ fontFamily: cssFamily(f.name) }}>{f.name}</span><button type="button" className="icon-btn sm" aria-label={`Hapus font ${f.name}`} onClick={() => { if (confirm(`Hapus font "${f.name}"? Teks yang memakainya akan kembali ke Inter.`)) void removeAsset(f.id) }}><Trash2 size={13} /></button></div>)}</section>}
       <section><h4>Logo</h4>
         <button type="button" className="btn" onClick={() => void pickFiles(IMAGE_ACCEPT, true).then((f) => upload(f, 'logo'))}><Upload size={15} />Unggah logo</button>
         <AssetGrid list={assets.filter((a) => a.kind === 'logo')} />
@@ -237,22 +241,3 @@ export function PositionPanel() {
   )
 }
 
-// ---------------- Text effects ----------------
-const EFFECTS: [TextEffect, string, React.CSSProperties][] = [
-  ['none', 'Tanpa', {}], ['shadow', 'Shadow', { textShadow: '3px 3px 2px #71717A' }], ['lift', 'Lift', { textShadow: '0 4px 12px #71717A' }],
-  ['hollow', 'Hollow', { WebkitTextFillColor: 'transparent', WebkitTextStroke: '1px var(--text)' }], ['outline', 'Outline', { WebkitTextStroke: '4px #71717A', paintOrder: 'stroke' }],
-  ['background', 'Background', { background: '#71717A', padding: '0 6px', borderRadius: 4 }],
-]
-export function EffectsPanel() {
-  const doc = useDoc((s) => s.doc)!, { sel, pageId } = useUI()
-  const o = findPage(doc, pageId).objects.find((x): x is TextObj => x.type === 'text' && sel.includes(x.id))
-  if (!o) return <p className="muted">Pilih teks untuk memberi efek.</p>
-  return (
-    <div className="stack">
-      <div className="grid3">{EFFECTS.map(([e, l, css]) => <button key={e} type="button" className={`tile fx${o.effect === e ? ' on' : ''}`} onClick={() => patchSelected({ effect: e })}><b style={css}>Ag</b><span>{l}</span></button>)}</div>
-      {o.effect !== 'none' && <Slider label="Kekuatan" min={0} max={100} value={o.effectAmount} reset={50} onChange={(effectAmount) => patchSelected({ effectAmount }, 'fxa')} />}
-      {(o.effect === 'shadow' || o.effect === 'outline' || o.effect === 'background') && <div className="row between"><span>Warna efek</span><ColorButton label="Warna efek" color={o.effectColor} onChange={(effectColor) => patchSelected({ effectColor }, 'fxc')} /></div>}
-      <Slider label="Lengkungan" min={-100} max={100} value={o.curve} reset={0} onChange={(curve) => patchSelected({ curve }, 'curve')} />
-    </div>
-  )
-}

@@ -1,53 +1,27 @@
-import { useEffect, useRef, useState } from 'react'
 import {
-  AlignCenter, AlignLeft, AlignRight, ArrowLeft, ArrowRight, Baseline, Blend, Bold, ChevronDown, ClipboardPaste, Copy, Droplet, FileArchive, Crop as CropIcon, FlipHorizontal2, FlipVertical2, Group as GroupIcon,
-  Italic, List, ListOrdered, Lock, Minus, Paintbrush, PaintBucket, Plus, Search, SquareRoundCorner, Strikethrough, SunMedium, Trash2, Underline, Ungroup, Unlock, SeparatorHorizontal, PenLine, PersonStanding, WandSparkles, Palette, Square,
+  AlignCenter, AlignJustify, Aperture, Scissors, AlignLeft, AlignRight, ArrowLeft, ArrowRight, Blend, Bold, ClipboardPaste, Copy, Droplet, FileArchive, Crop as CropIcon, FlipHorizontal2, FlipVertical2, Group as GroupIcon,
+  Italic, List, ListOrdered, Lock, Minus, Paintbrush, PaintBucket, Plus, SquareRoundCorner, Strikethrough, SunMedium, Trash2, Underline, Ungroup, Unlock, SeparatorHorizontal, PenLine, PersonStanding, Rotate3d, WandSparkles, Palette, Square,
 } from 'lucide-react'
 import type { DesignObject, Fill, ImageObj, ShapeObj, TextObj } from '../types'
-import { ensureFont, FONT_GROUPS, cssFamily } from '../lib/fonts'
-import { copyStyle, duplicateSelected, groupSelected, pasteStyle, patchSelected, removeSelected, setBackground, toggleLock, ungroupSelected } from '../stores/actions'
+import { weightOf } from '../engine/textLayout'
+import { FontPicker, WeightSelect } from './FontPicker'
+import { copyStyle, duplicateSelected, groupSelected, pasteStyle, patchSelected, removeSelected, setBackground, tiltSelected, toggleLock, ungroupSelected } from '../stores/actions'
 import { findPage, useDoc } from '../stores/documentStore'
 import { MAX_SLIDES, setSlides } from '../stores/actions'
 import { sizeOf, slideCount } from '../engine/size'
-import { subjectOf, toggleBehind, toggleSubject } from '../automate/subject'
+import { subjectOf, toggleBackground, toggleBehind, toggleSubject } from '../automate/subject'
 import { exportSlices } from '../export/slices'
 import { useUI, type Panel } from '../stores/uiStore'
 import { ColorButton, ColorEditor, FillButton, IconBtn, NumField, Popover, Slider, Toggle } from './ui'
 
-function FontOption({ name, active, pick }: { name: string; active: boolean; pick: () => void }) {
-  const ref = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { void ensureFont(name); io.disconnect() } })
-    io.observe(ref.current!)
-    return () => io.disconnect()
-  }, [name])
-  return <button ref={ref} type="button" className={`font-opt${active ? ' on' : ''}`} style={{ fontFamily: cssFamily(name) }} onClick={pick}>{name}</button>
-}
-
-export function FontPicker({ value, onChange }: { value: string; onChange: (f: string) => void }) {
-  const [q, setQ] = useState('')
-  return (
-    <Popover label="Font" width={260} className="select" trigger={<><span className="ellipsis" style={{ fontFamily: cssFamily(value) }}>{value}</span><ChevronDown size={14} /></>}>
-      {(close) => (
-        <>
-          <label className="search"><Search size={14} /><input autoFocus placeholder="Cari font" aria-label="Cari font" value={q} onChange={(e) => setQ(e.target.value)} /></label>
-          {Object.entries(FONT_GROUPS).map(([g, list]) => {
-            const hit = list.filter((f) => f.toLowerCase().includes(q.toLowerCase()))
-            return hit.length > 0 && <div key={g}><h4>{g}</h4>{hit.map((f) => <FontOption key={f} name={f} active={f === value} pick={() => { void ensureFont(f); onChange(f); close() }} />)}</div>
-          })}
-        </>
-      )}
-    </Popover>
-  )
-}
-
 const panel = (p: Panel) => useUI.getState().set({ panel: p })
-const ALIGN = { left: AlignLeft, center: AlignCenter, right: AlignRight } as const
+const ALIGN = { left: AlignLeft, center: AlignCenter, right: AlignRight, justify: AlignJustify } as const
+const ALIGN_NAMES = { left: 'kiri', center: 'tengah', right: 'kanan', justify: 'kiri-kanan' }, NEXT_ALIGN = { left: 'center', center: 'right', right: 'justify', justify: 'left' } as const
 
 function TextTools({ o }: { o: TextObj }) {
   const A = ALIGN[o.align]
   const size = (v: number) => patchSelected((x) => (x.type === 'text' ? { fontSize: v } : {}), 'size')
-  const flag = (k: 'bold' | 'italic' | 'underline' | 'strike') => () => patchSelected({ [k]: !o[k] })
+  const flag = (k: 'italic' | 'underline' | 'strike') => () => patchSelected({ [k]: !o[k] })
   return (
     <>
       <FontPicker value={o.fontFamily} onChange={(fontFamily) => patchSelected({ fontFamily })} />
@@ -56,16 +30,17 @@ function TextTools({ o }: { o: TextObj }) {
         <NumField label="Ukuran huruf" value={o.fontSize} min={1} max={2000} onChange={size} />
         <button type="button" aria-label="Perbesar huruf" onClick={() => size(Math.round(o.fontSize) + 1)}><Plus size={13} /></button>
       </div>
-      <Popover label="Warna teks" width={252} trigger={<span className="text-color"><Baseline size={17} /><i style={{ background: o.color }} /></span>}><ColorEditor color={o.color} onChange={(color) => patchSelected({ color }, 'color')} /></Popover>
-      <IconBtn label="Tebal" active={o.bold} onClick={flag('bold')}><Bold size={16} /></IconBtn>
+      <FillButton label="Warna teks" fill={o.fill ?? { kind: 'solid', color: o.color }} onChange={(f) => f && patchSelected(f.kind === 'solid' ? { color: f.color, fill: undefined } : { color: f.from.slice(0, 7), fill: f }, 'color')} />
+      <WeightSelect family={o.fontFamily} value={weightOf(o)} onChange={(weight) => patchSelected({ weight, bold: weight >= 600 })} />
+      <IconBtn label="Tebal" active={weightOf(o) >= 600} onClick={() => patchSelected({ bold: weightOf(o) < 600, weight: undefined })}><Bold size={16} /></IconBtn>
       <IconBtn label="Miring" active={o.italic} onClick={flag('italic')}><Italic size={16} /></IconBtn>
       <IconBtn label="Garis bawah" active={o.underline} onClick={flag('underline')}><Underline size={16} /></IconBtn>
       <IconBtn label="Coret" active={o.strike} onClick={flag('strike')}><Strikethrough size={16} /></IconBtn>
-      <IconBtn label={`Perataan: ${{ left: 'kiri', center: 'tengah', right: 'kanan' }[o.align]}`} onClick={() => patchSelected({ align: o.align === 'left' ? 'center' : o.align === 'center' ? 'right' : 'left' })}><A size={16} /></IconBtn>
+      <IconBtn label={`Perataan: ${ALIGN_NAMES[o.align]}`} onClick={() => patchSelected({ align: NEXT_ALIGN[o.align] })}><A size={16} /></IconBtn>
       <IconBtn label="Daftar" active={o.list !== 'none'} onClick={() => patchSelected({ list: o.list === 'none' ? 'bullet' : o.list === 'bullet' ? 'number' : 'none' })}>{o.list === 'number' ? <ListOrdered size={16} /> : <List size={16} />}</IconBtn>
       <Popover label="Jarak" trigger={<SeparatorHorizontal size={16} />}>
-        <Slider label="Jarak huruf" min={-20} max={100} step={0.5} value={o.letterSpacing} reset={0} onChange={(letterSpacing) => patchSelected({ letterSpacing }, 'ls')} />
-        <Slider label="Jarak baris" min={0.6} max={3} step={0.05} value={o.lineHeight} reset={1.2} onChange={(lineHeight) => patchSelected({ lineHeight }, 'lh')} />
+        <Slider label="Jarak huruf" min={-30} max={150} step={0.5} value={o.letterSpacing} reset={0} onChange={(letterSpacing) => patchSelected({ letterSpacing }, 'ls')} />
+        <Slider label="Jarak baris" min={0.4} max={3} step={0.05} value={o.lineHeight} reset={1.2} onChange={(lineHeight) => patchSelected({ lineHeight }, 'lh')} />
       </Popover>
       <IconBtn label="Efek" text onClick={() => panel('effects')}><WandSparkles size={16} /></IconBtn>
       <BehindButton o={o} />
@@ -113,9 +88,12 @@ function SubjectButton({ o }: { o: ImageObj }) {
 }
 
 function ImageTools({ o }: { o: ImageObj }) {
+  const busy = useUI((s) => !!s.busy)
   return (
     <>
       <IconBtn label="CopyCat Grade" text onClick={() => panel('grade')} disabled={!o.originalSrc}><Palette size={16} /></IconBtn>
+      <IconBtn label="Foto Pro" text onClick={() => panel('photo')} disabled={!o.originalSrc}><Aperture size={16} /></IconBtn>
+      <IconBtn label="Hapus BG" text active={!!o.maskSrc && !o.followId} disabled={!o.originalSrc || !!o.followId || busy} onClick={() => void toggleBackground(o)}><Scissors size={16} /></IconBtn>
       <SubjectButton o={o} />
       <IconBtn label="Crop" text disabled={!o.originalSrc || (o.locked && !o.isFrame)} onClick={() => useUI.getState().set({ cropping: o.id })}><CropIcon size={16} /></IconBtn>
       <Popover label="Balik" trigger={<FlipHorizontal2 size={16} />} width={190}>
@@ -193,6 +171,7 @@ export function ContextToolbar() {
       <span className="sep" />
       <ShadowTool o={o} />
       <Popover label="Transparansi" trigger={<Blend size={16} />}><Slider label="Opasitas" min={0} max={100} unit="%" value={o.opacity * 100} reset={100} onChange={(v) => patchSelected({ opacity: v / 100 }, 'op')} /></Popover>
+      <Popover label="Kemiringan 3D" trigger={<Rotate3d size={16} />}><Slider label="Miring" min={-45} max={45} unit="°" value={o.tilt ?? 0} reset={0} onChange={tiltSelected} /><p className="muted">Beberapa elemen sekaligus miring sebagai satu panel.</p></Popover>
       <IconBtn label="Posisi" text onClick={() => panel('position')}><span /></IconBtn>
       <IconBtn label="Salin gaya" onClick={copyStyle}><Paintbrush size={16} /></IconBtn>
       {styleClip && <IconBtn label="Tempel gaya" onClick={pasteStyle}><ClipboardPaste size={16} /></IconBtn>}

@@ -3,7 +3,7 @@ import type { DesignObject, Fill, TextObj } from '../../types'
 import type { Frame } from '../../export/frames'
 import { renderObject } from '../../export/render'
 import { sizeOf } from '../../engine/size'
-import { layoutText } from '../../engine/textLayout'
+import { fontKeys, isWarped, layoutText, pieces, weightOf } from '../../engine/textLayout'
 import { ensureFont } from '../../lib/fonts'
 import { canvasBlob } from '../../lib/util'
 import { bakeScale, opaque, outline, padOf, solidOf, splitColor, visibleIn, type Seg } from './geometry'
@@ -58,7 +58,7 @@ export async function buildPptx(doc: { width: number; height: number }, frames: 
   deck.title = title; deck.author = 'Cravto Studio'; deck.company = 'Cravto Studio'
   deck.defineLayout({ name: 'cravto', width: u(W), height: u(H) })
   deck.layout = 'cravto'
-  await Promise.all([...new Set(frames.flatMap((f) => f.page.objects.flatMap((o) => (o.type === 'text' ? [o.fontFamily] : []))))].map(ensureFont))
+  await Promise.all([...new Set(frames.flatMap((f) => f.page.objects.flatMap((o) => (o.type === 'text' ? fontKeys(o) : []))))].map(ensureFont))
 
   const grads = new Map<string, string>()
   const gradient = (f: Fill, opacity: number) => { if (f.kind !== 'linear') return; const name = `cravto-grad-${grads.size}`; grads.set(name, gradXml(f, opacity)); return name }
@@ -94,10 +94,20 @@ export async function buildPptx(doc: { width: number; height: number }, frames: 
         : o.effect === 'lift' ? { type: 'outer', color: '000000', opacity: (0.25 + amt * 0.5) * o.opacity, blur: pt(fs * (0.15 + amt * 0.35)), offset: pt(fs * 0.08), angle: 90 } : shadowOf(o, k)
       const line = o.effect === 'hollow' ? { color: hex, size: pt(fs * (0.02 + amt * 0.1)) / 2 } : o.effect === 'outline' ? { color: splitColor(o.effectColor).hex, size: pt(fs * (0.02 + amt * 0.28)) / 2 } : undefined
       const bullet = o.list === 'number' ? { type: 'number' as const, indent: pt(fs * 1.5) } : o.list === 'bullet' ? { indent: pt(fs * 0.9) } : undefined
-      const paras = o.text.split('\n')
-      s.addText(paras.map((text, i) => ({ text: text || ' ', options: { breakLine: i < paras.length - 1, ...(bullet ? { bullet } : {}) } })), {
+      const face = (f: string) => f.replace(/[<>&"]/g, '')
+      let start = 0
+      const runs = o.text.split('\n').flatMap((para, i, all) => {
+        const list = para ? pieces(o, para, start) : [{ text: ' ', style: {} as ReturnType<typeof pieces>[number]['style'] }]
+        start += para.length + 1
+        return list.map(({ text, style: t }, j) => ({ text, options: {
+          breakLine: j === list.length - 1 && i < all.length - 1, ...(bullet && !j ? { bullet } : {}),
+          ...(t.fontFamily ? { fontFace: face(t.fontFamily) } : {}), ...(t.weight ? { bold: t.weight >= 600 } : {}), ...(t.italic === undefined ? {} : { italic: t.italic }),
+          ...(t.scale ? { fontSize: Math.round(pt(fs * t.scale) * 100) / 100 } : {}), ...(t.color ? { color: splitColor(t.color).hex } : {}),
+        } }))
+      })
+      s.addText(runs, {
         ...at(place(o, dx, 0, o.width + slack, o.height)), objectName: name, margin: 0, valign: 'top', align: o.align, wrap: true, fit: 'none', isTextBox: true,
-        fontFace: o.fontFamily.replace(/[<>&"]/g, ''), fontSize: Math.round(pt(fs) * 100) / 100, bold: o.bold, italic: o.italic,
+        fontFace: face(o.fontFamily), fontSize: Math.round(pt(fs) * 100) / 100, bold: weightOf(o) >= 600, italic: o.italic,
         ...(o.underline ? { underline: { style: 'sng' } } : {}), ...(o.strike ? { strike: 'sngStrike' } : {}), ...(line ? { outline: line } : {}), ...(shadow ? { shadow } : {}),
         color: hex, transparency: o.effect === 'hollow' ? 100 : pct(alpha * o.opacity), charSpacing: Math.round(pt(o.letterSpacing) * 100) / 100, lineSpacing: Math.round(pt(lay.lineH) * 100) / 100,
       })
@@ -105,7 +115,12 @@ export async function buildPptx(doc: { width: number; height: number }, frames: 
 
     for (const o of visibleIn(page.objects, region)) {
       const name = o.name.slice(0, 60)
-      if (o.type === 'text' && !o.curve) addText(o, name)
+      const picture = async () => {
+        const pad = padOf(o)
+        s.addImage({ data: await bake(o), ...at(place(o, -pad, -pad, o.width + pad * 2, o.height + pad * 2)), transparency: pct(o.opacity), objectName: name, altText: name })
+      }
+      if (o.tilt) await picture() // PPTX tidak mengenal kemiringan seperti ini
+      else if (o.type === 'text' && !isWarped(o)) addText(o, name)
       else if (o.type === 'shape') {
         const solid = solidOf(o.fill), shadow = shadowOf(o, k)
         const opt = {
@@ -130,8 +145,7 @@ export async function buildPptx(doc: { width: number; height: number }, frames: 
         s.addShape('custGeom' as PptxGenJS.SHAPE_NAME, { ...at(place(o, 0, 0, o.width, o.height)), objectName: name, points: points(outline(o), k), line: { color: splitColor(o.stroke).hex, width: pt(width), transparency: pct(o.opacity) } })
       } else {
         // Foto (grading, crop, mask, bayangan), ikon, dan teks melengkung dipanggang menjadi gambar
-        const pad = padOf(o)
-        s.addImage({ data: await bake(o), ...at(place(o, -pad, -pad, o.width + pad * 2, o.height + pad * 2)), transparency: pct(o.opacity), objectName: name, altText: name })
+        await picture()
       }
     }
   }

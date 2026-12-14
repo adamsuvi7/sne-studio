@@ -25,7 +25,7 @@ export function useGraded(o: ImageObj): Drawable | null {
   const neutral = isNeutral(o.gradeParams)
   const [graded, setGraded] = useState<{ src: string; bmp: ImageBitmap } | null>(null)
   const job = useRef<{ busy: boolean; want: (() => Promise<void>) | null; n: number }>({ busy: false, want: null, n: 0 })
-  const { originalSrc: src, gradeParams: cfg, crop } = o
+  const { originalSrc: src, gradeParams: cfg, crop, depthSrc } = o
   // Vignette mengikuti potongan; tanpa vignette, menggeser crop tidak perlu menghitung ulang
   const cropKey = cfg?.film.vignette ? `${crop.x},${crop.y},${crop.w},${crop.h}` : ''
 
@@ -33,7 +33,7 @@ export function useGraded(o: ImageObj): Drawable | null {
     if (!src || !cfg || neutral || !original) return
     const j = job.current, n = ++j.n
     const render = (max: number) => async () => {
-      const bmp = await gradeImage(src, cfg as GradeParams, crop, max)
+      const bmp = await gradeImage(src, cfg as GradeParams, crop, max, false, depthSrc)
       if (j.n < n) return bmp.close()
       setGraded((old) => { if (old) setTimeout(() => old.bmp.close(), 1000); return { src, bmp } })
     }
@@ -50,7 +50,7 @@ export function useGraded(o: ImageObj): Drawable | null {
     const t = big ? setTimeout(() => { j.want = render(FINE); void pump() }, SETTLE_MS) : 0
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- crop diwakili cropKey
-  }, [src, cfg, neutral, original, cropKey])
+  }, [src, cfg, neutral, original, cropKey, depthSrc])
 
   return useMasked(neutral || !graded || graded.src !== src ? original : graded.bmp, o.maskSrc)
 }

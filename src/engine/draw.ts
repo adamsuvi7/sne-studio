@@ -1,35 +1,17 @@
-import type { DesignObject, DrawObj, Fill, IconObj, ImageObj, LineObj, Page, ShapeObj, TextObj } from '../types'
+import type { DesignObject, DrawObj, Fill, IconObj, ImageObj, LineObj, Page, ShapeObj } from '../types'
 import { cssFamily } from '../lib/fonts'
 import { slotLabel } from './factory'
 import { tracePath } from './paths'
-import { curveGeometry, layoutText, setFont } from './textLayout'
+import { drawText, makeFill, noShadow, scaleOf, setShadow } from './textDraw'
 
 // Renderer Canvas 2D murni: dipakai sama persis oleh editor (Konva), thumbnail, pratinjau, dan ekspor.
 type Ctx = CanvasRenderingContext2D
 export type Drawable = HTMLImageElement | ImageBitmap | HTMLCanvasElement
 
-function makeFill(ctx: Ctx, f: Fill, w: number, h: number): string | CanvasGradient {
-  if (f.kind === 'solid') return f.color
-  const a = ((f.angle - 90) * Math.PI) / 180
-  const len = (Math.abs(w * Math.cos(a)) + Math.abs(h * Math.sin(a))) / 2
-  const g = ctx.createLinearGradient(w / 2 - Math.cos(a) * len, h / 2 - Math.sin(a) * len, w / 2 + Math.cos(a) * len, h / 2 + Math.sin(a) * len)
-  g.addColorStop(0, f.from)
-  g.addColorStop(1, f.to)
-  return g
-}
-
-// Shadow canvas mengabaikan transformasi, jadi skala zoom/ekspor diterapkan manual
-const scaleOf = (ctx: Ctx) => { const m = ctx.getTransform(); return Math.hypot(m.a, m.b) }
-function setShadow(ctx: Ctx, color: string, blur: number, x: number, y: number) {
-  const k = scaleOf(ctx)
-  ctx.shadowColor = color; ctx.shadowBlur = blur * k; ctx.shadowOffsetX = x * k; ctx.shadowOffsetY = y * k
-}
-const noShadow = (ctx: Ctx) => { ctx.shadowColor = 'transparent' }
-const alpha = (hex: string, a: number) => hex.slice(0, 7) + Math.round(a * 255).toString(16).padStart(2, '0')
-
 export function drawObject(ctx: Ctx, o: DesignObject, img: Drawable | null, placeholders = true) {
   ctx.save()
   ctx.globalAlpha *= o.opacity
+  if (o.tilt) { const k = Math.tan((o.tilt * Math.PI) / 180); ctx.transform(1, k, 0, 1, 0, (-k * o.width) / 2) }
   if (o.shadow && o.type !== 'image') setShadow(ctx, o.shadow.color, o.shadow.blur, o.shadow.x, o.shadow.y)
   switch (o.type) {
     case 'shape': {
@@ -43,7 +25,7 @@ export function drawObject(ctx: Ctx, o: DesignObject, img: Drawable | null, plac
     case 'line': drawLine(ctx, o); break
     case 'icon': drawIcon(ctx, o); break
     case 'draw': drawStroke(ctx, o); break
-    case 'text': (o.effect === 'hollow' ? drawHollow : drawText)(ctx, o); break
+    case 'text': drawText(ctx, o); break
     case 'image': drawImageObj(ctx, o, img, placeholders); break
   }
   ctx.restore()
@@ -119,85 +101,6 @@ export function strokePath(ctx: Ctx, p: number[], kx = 1, ky = 1) {
   let i = 2
   for (; i < p.length - 4; i += 2) ctx.quadraticCurveTo(p[i] * kx, p[i + 1] * ky, ((p[i] + p[i + 2]) / 2) * kx, ((p[i + 1] + p[i + 3]) / 2) * ky)
   ctx.quadraticCurveTo(p[i] * kx, p[i + 1] * ky, p[i + 2] * kx, p[i + 3] * ky)
-}
-
-/**
- * Teks hollow digambar di lapisan terpisah: garis tepi dulu, lalu isi hurufnya dilubangi.
- * Font variabel punya kontur yang saling tumpang, jadi strokeText saja menyisakan garis di dalam huruf.
- */
-function drawHollow(ctx: Ctx, o: TextObj) {
-  const m = ctx.getTransform(), k = Math.hypot(m.a, m.b) || 1, pad = o.fontSize
-  const w = o.width + pad * 2, h = layoutText(o).height + pad * 2
-  const c = document.createElement('canvas')
-  c.width = Math.max(1, Math.ceil(w * k)); c.height = Math.max(1, Math.ceil(h * k))
-  const x = c.getContext('2d')!
-  x.scale(c.width / w, c.height / h)
-  x.translate(pad, pad)
-  drawText(x, o)
-  ctx.drawImage(c, -pad, -pad, w, h)
-}
-
-function drawText(ctx: Ctx, o: TextObj) {
-  const lay = layoutText(o)
-  setFont(ctx, o)
-  const amt = o.effectAmount / 100, fs = o.fontSize
-  const put = (fn: (mode: 'fill' | 'stroke') => void) => {
-    ctx.fillStyle = o.color
-    ctx.lineJoin = 'round'
-    if (o.effect === 'shadow') setShadow(ctx, o.effectColor, fs * 0.12 * amt, fs * 0.1 * amt, fs * 0.1 * amt)
-    if (o.effect === 'lift') setShadow(ctx, alpha('#000000', 0.25 + amt * 0.5), fs * (0.15 + amt * 0.35), 0, fs * 0.08)
-    if (o.effect === 'hollow') {
-      ctx.strokeStyle = o.color; ctx.lineWidth = fs * (0.02 + amt * 0.1); fn('stroke')
-      ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = '#000'; fn('fill')
-      return
-    }
-    if (o.effect === 'outline') { ctx.strokeStyle = o.effectColor; ctx.lineWidth = fs * (0.02 + amt * 0.28); fn('stroke'); noShadow(ctx) }
-    fn('fill')
-  }
-  if (o.curve) {
-    const { text, width } = lay.lines[0]
-    const { theta, R } = curveGeometry(o, width)
-    const up = o.curve > 0
-    put((mode) => {
-      let pos = 0
-      for (const ch of text) {
-        const w = ctx.measureText(ch).width
-        const a = ((pos + w / 2) / width - 0.5) * theta
-        ctx.save()
-        const drop = R * (1 - Math.cos(a))
-        ctx.translate(o.width / 2 + R * Math.sin(a), up ? lay.lineH * 0.78 + drop : lay.height - lay.lineH * 0.22 - drop)
-        ctx.rotate(up ? a : -a)
-        if (mode === 'fill') ctx.fillText(ch, -w / 2, 0)
-        else ctx.strokeText(ch, -w / 2, 0)
-        ctx.restore()
-        pos += w
-      }
-    })
-    return
-  }
-  // Baseline: teks berada di tengah kotak baris, seperti line-height CSS
-  const m = ctx.measureText('Hg')
-  const asc = m.fontBoundingBoxAscent, desc = m.fontBoundingBoxDescent
-  const base = (lay.lineH - (asc + desc)) / 2 + asc
-  if (o.effect === 'background') {
-    const pad = fs * (0.1 + amt * 0.35)
-    ctx.fillStyle = o.effectColor
-    ctx.beginPath()
-    lay.lines.forEach((l, i) => { if (l.text) ctx.roundRect(l.x - pad, i * lay.lineH + base - fs * 0.78 - pad * 0.6, l.width + pad * 2, fs + pad * 1.2, Math.min(pad * 0.6, fs * 0.3)) })
-    ctx.fill()
-    noShadow(ctx)
-  }
-  put((mode) => lay.lines.forEach((l, i) => {
-    const y = i * lay.lineH + base
-    const draw = (s: string, x: number) => (mode === 'fill' ? ctx.fillText(s, x, y) : ctx.strokeText(s, x, y))
-    if (l.marker) draw(l.marker, l.x - fs * (o.list === 'number' ? 1.5 : 0.9))
-    draw(l.text, l.x)
-    if (mode === (o.effect === 'hollow' ? 'stroke' : 'fill')) {
-      ctx.fillStyle = o.color
-      if (o.underline) ctx.fillRect(l.x, y + fs * 0.1, l.width, Math.max(1, fs * 0.06))
-      if (o.strike) ctx.fillRect(l.x, y - fs * 0.3, l.width, Math.max(1, fs * 0.06))
-    }
-  }))
 }
 
 /** Jendela foto di dalam objek (polaroid punya tepi kertas). */

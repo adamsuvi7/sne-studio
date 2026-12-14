@@ -4,6 +4,7 @@ import { gradeImage } from '../engines/colorGrading/gradeClient'
 import { drawObject, drawPage, type Drawable } from '../engine/draw'
 import { composeMask } from '../engine/mask'
 import { sizeOf } from '../engine/size'
+import { fontKeys } from '../engine/textLayout'
 import { ensureFont } from '../lib/fonts'
 import { loadImage } from '../lib/images'
 
@@ -29,7 +30,7 @@ const newCanvas = (w: number, h: number) => {
 
 /** Foto objek dengan grading dan mask-nya, dari file asli. */
 async function photoOf(o: ImageObj, opt: Pick<RenderOptions, 'maxPhoto'>): Promise<Drawable> {
-  const img = isNeutral(o.gradeParams) ? await loadImage(o.originalSrc!) : await gradeImage(o.originalSrc!, o.gradeParams!, o.crop, opt.maxPhoto ?? Infinity, !opt.maxPhoto)
+  const img = isNeutral(o.gradeParams) ? await loadImage(o.originalSrc!) : await gradeImage(o.originalSrc!, o.gradeParams!, o.crop, opt.maxPhoto ?? Infinity, !opt.maxPhoto, o.depthSrc)
   if (!o.maskSrc) return img
   const cut = composeMask(img, await loadImage(o.maskSrc), opt.maxPhoto)
   if (img instanceof ImageBitmap) img.close()
@@ -38,7 +39,7 @@ async function photoOf(o: ImageObj, opt: Pick<RenderOptions, 'maxPhoto'>): Promi
 
 async function load(page: Page, opt: RenderOptions): Promise<Map<string, Drawable>> {
   const images = new Map<string, Drawable>()
-  await Promise.all([...new Set(page.objects.flatMap((o) => (o.type === 'text' ? [o.fontFamily] : [])))].map(ensureFont))
+  await Promise.all([...new Set(page.objects.flatMap((o) => (o.type === 'text' ? fontKeys(o) : [])))].map(ensureFont))
   // Berurutan: grading resolusi penuh memakai banyak memori
   for (const o of page.objects) {
     if (o.type !== 'image' || !o.originalSrc || o.hidden) continue
@@ -81,7 +82,7 @@ export async function renderPage(doc: DesignDoc, page: Page, opt: RenderOptions)
 
 /** Satu objek tanpa rotasi, latar transparan, dengan ruang `pad` untuk garis tepi dan bayangan. */
 export async function renderObject(o: DesignObject, scale: number, pad: number): Promise<HTMLCanvasElement> {
-  if (o.type === 'text') await ensureFont(o.fontFamily)
+  if (o.type === 'text') await Promise.all(fontKeys(o).map(ensureFont))
   const img = o.type === 'image' && o.originalSrc ? await photoOf(o, {}) : null
   const c = newCanvas(Math.max(1, Math.round((o.width + pad * 2) * scale)), Math.max(1, Math.round((o.height + pad * 2) * scale)))
   const ctx = c.getContext('2d')!

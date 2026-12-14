@@ -20,9 +20,28 @@ interface Base {
   hidden: boolean
   groupId?: string
   shadow?: Shadow
+  /** Panel miring seperti tampilan 3D: sisi kanan turun (+) atau naik (-), dalam derajat, berporos di tengah */
+  tilt?: number
 }
 
-export type TextEffect = 'none' | 'shadow' | 'lift' | 'hollow' | 'outline' | 'background'
+export const TEXT_EFFECTS = ['none', 'shadow', 'lift', 'glow', 'neon', 'hollow', 'outline', 'splice', 'extrude', 'echo', 'glitch', 'background'] as const
+export type TextEffect = (typeof TEXT_EFFECTS)[number]
+
+/** Gaya sebagian huruf, `from` sampai sebelum `to`. Yang kosong mengikuti gaya teksnya. */
+export interface TextSpan {
+  from: number
+  to: number
+  fontFamily?: string
+  weight?: number
+  italic?: boolean
+  color?: string
+  /** Ukuran terhadap huruf dasarnya, 1 = sama */
+  scale?: number
+  /** Naik (negatif) atau turun, dalam em */
+  dy?: number
+}
+export const WARPS = ['arch', 'wave', 'flag', 'bulge', 'rise', 'side'] as const
+export type WarpKind = (typeof WARPS)[number]
 
 export interface TextObj extends Base {
   type: 'text'
@@ -34,7 +53,7 @@ export interface TextObj extends Base {
   underline: boolean
   strike: boolean
   color: string
-  align: 'left' | 'center' | 'right'
+  align: 'left' | 'center' | 'right' | 'justify'
   list: 'none' | 'bullet' | 'number'
   letterSpacing: number
   lineHeight: number
@@ -44,9 +63,21 @@ export interface TextObj extends Base {
   effectAmount: number
   /** -100..100; 0 = lurus */
   curve: number
+  /** Ketebalan 100..1000; kosong = ikut `bold` */
+  weight?: number
+  spans?: TextSpan[]
+  /** Isi huruf bergradasi; `color` tetap dipakai sebagai warna cadangan */
+  fill?: Fill
+  /** Huruf acak-acakan 0..100: tiap huruf beda miring, ukuran, dan tinggi */
+  jitter?: number
+  /** Tepi kasar seperti cetakan atau kuas, 0..100 */
+  rough?: number
+  /** Kemiringan mendatar dalam derajat */
+  skew?: number
+  warp?: { kind: WarpKind; /** -100..100 */ amount: number }
 }
 
-export const SHAPES = ['rect', 'ellipse', 'triangle', 'diamond', 'pentagon', 'hexagon', 'star', 'burst', 'heart', 'arch', 'bubble', 'chatL', 'chatR', 'arrow', 'plus', 'blob'] as const
+export const SHAPES = ['rect', 'ellipse', 'triangle', 'diamond', 'pentagon', 'hexagon', 'star', 'burst', 'heart', 'arch', 'bubble', 'chatL', 'chatR', 'arrow', 'plus', 'blob', 'speech', 'cursor'] as const
 export type ShapeKind = (typeof SHAPES)[number]
 
 export interface ShapeObj extends Base {
@@ -112,6 +143,8 @@ export interface ImageObj extends Base {
   gradeParams: GradeParams | null
   /** Foto PNG yang kanal alfanya memotong foto ini (subjek di depan teks) */
   maskSrc?: string
+  /** Peta jarak fotonya (terang = dekat) untuk bokeh kamera */
+  depthSrc?: string
   /** Id foto induk: posisi, crop, dan grading selalu disamakan dengan induknya (lihat engine/follow.ts) */
   followId?: string
 }
@@ -144,8 +177,8 @@ export interface DesignDoc {
 export interface AssetRecord {
   id: string
   name: string
-  /** 'mask' = potongan subjek buatan mesin; tidak tampil di Unggahan */
-  kind: 'image' | 'logo' | 'mask'
+  /** 'mask' = potongan subjek buatan mesin; 'depth' = peta jarak; keduanya tidak tampil di Unggahan */
+  kind: 'image' | 'logo' | 'mask' | 'font' | 'depth'
   width: number
   height: number
   blob: Blob

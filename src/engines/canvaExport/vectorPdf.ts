@@ -2,12 +2,12 @@ import type { PDFFont, PDFImage } from 'pdf-lib'
 import type { DesignDoc, DesignObject, TextObj } from '../../types'
 import type { Frame } from '../../export/frames'
 import { renderObject, renderRegions } from '../../export/render'
-import { layoutText, setFont } from '../../engine/textLayout'
+import { fontKeys, isWarped, layoutText, setFont, weightOf } from '../../engine/textLayout'
 import { ensureFont } from '../../lib/fonts'
 import { canvasBlob } from '../../lib/util'
 import { bakeScale, opaque, outline, padOf, roundedBox, solidOf, splitColor, svgPath, visibleIn } from './geometry'
 
-const fontUrl = (o: TextObj) => `https://cdn.jsdelivr.net/fontsource/fonts/${o.fontFamily.toLowerCase().replace(/[^a-z0-9]+/g, '-')}@latest/latin-${o.bold ? 700 : 400}-${o.italic ? 'italic' : 'normal'}.ttf`
+const fontUrl = (o: TextObj) => `https://cdn.jsdelivr.net/fontsource/fonts/${o.fontFamily.toLowerCase().replace(/[^a-z0-9]+/g, '-')}@latest/latin-${weightOf(o)}-${o.italic ? 'italic' : 'normal'}.ttf`
 
 /**
  * PDF dengan teks dan bentuk vektor. Yang tidak punya padanan vektor (foto, gradasi, bayangan, teks melengkung, font yang
@@ -79,8 +79,9 @@ export async function buildVectorPdf(doc: DesignDoc, frames: Frame[], dpi: numbe
         if (o.endArrow) tip(o.width, 1)
         return true
       }
-      if (o.type !== 'text' || o.curve || (o.effect !== 'none' && o.effect !== 'background')) return false
-      await ensureFont(o.fontFamily)
+      // shortcut: teks bergaya campuran dan rata kiri-kanan dipanggang, gambar per potongan bila PDF-nya harus bisa disunting
+      if (o.type !== 'text' || isWarped(o) || o.spans?.length || o.align === 'justify' || (o.effect !== 'none' && o.effect !== 'background')) return false
+      await Promise.all(fontKeys(o).map(ensureFont))
       const f = await fontFor(o)
       if (!f || !f.has(o.text + (o.list === 'bullet' ? '•' : ''))) return false
       const lay = layoutText(o), fs = o.fontSize
@@ -112,7 +113,7 @@ export async function buildVectorPdf(doc: DesignDoc, frames: Frame[], dpi: numbe
       const a = (o.rotation * Math.PI) / 180
       // Koordinat lokal: asal di sudut kiri atas objek, y ke atas, satuan px kanvas
       p.pushOperators(pushGraphicsState(), concatTransformationMatrix(s * Math.cos(a), -s * Math.sin(a), s * Math.sin(a), s * Math.cos(a), (o.x - region.x) * s, H - (o.y - region.y) * s), setLineJoin(LineJoinStyle.Round))
-      if (!(await vector(o))) {
+      if (o.tilt || !(await vector(o))) {
         if (o.type === 'text') rasterText.add(`“${o.text.replace(/\s+/g, ' ').slice(0, 24)}”`)
         const pad = padOf(o)
         p.drawImage(await bake(o), { x: -pad, y: -(o.height + pad), width: o.width + pad * 2, height: o.height + pad * 2, opacity: o.opacity })

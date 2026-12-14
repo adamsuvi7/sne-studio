@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { autoMap, fillPages, parseCsv, slotsOf } from './automate/batch'
 import { harmonize } from './automate/harmonize'
@@ -6,6 +7,7 @@ import { fillImage } from './engine/crop'
 import { makeDoc, makeFrame, makeImage, makePage, makeShape, makeText } from './engine/factory'
 import { frameNear, isBackdrop } from './engine/frames'
 import { syncFollowers } from './engine/follow'
+import { tilted } from './engine/geometry'
 import { resizePage } from './engine/resize'
 import { snapMove } from './engine/snapping'
 import { outline, roundedBox, splitColor, svgPath } from './engines/canvaExport/geometry'
@@ -13,10 +15,14 @@ import { finishSlide, place } from './engines/canvaExport/pptx'
 import { byPage, framesOf } from './export/frames'
 import { parseProject } from './export/project'
 import { contrast } from './lib/contrast'
+import fontData from './lib/fontData.json'
 import { detachImage, duplicateSelected, splitFrame } from './stores/actions'
 import { useDoc } from './stores/documentStore'
 import { useUI } from './stores/uiStore'
 import { editorialPage } from './templates/editorial'
+import { INSTAGRAM } from './templates/instagram'
+import { TITLES } from './templates/kit'
+import { STARTERS } from './templates/starter'
 import type { AssetRecord, ImageObj, TextObj } from './types'
 
 const pano = (n = 3) => makePage({ width: 1080 * n, height: 1350, slideW: 1080 })
@@ -192,5 +198,33 @@ describe('smart frame', () => {
     const doc = makeDoc('a', 1080, 1440, [p])
     expect(framesOf(doc, [p], { split: true }).map((f) => f.name)).toEqual(Array.from({ length: 13 }, (_, i) => `slide-${String(i + 1).padStart(2, '0')}`))
     expect(p.objects.every((o) => o.x >= 0 && o.y >= 0 && (o.rotation ? true : o.x + o.width <= 14040 && o.y + o.height <= 1440))).toBe(true)
+  })
+})
+
+describe('template Instagram', () => {
+  const all = STARTERS.filter((x) => x.category === INSTAGRAM)
+  const slides = { 'ig-savana': 9, 'ig-sindoro': 10, 'ig-papandayan': 7, 'ig-danau': 8, 'ig-kebun-teh': 6, 'ig-resep': 5, 'ig-kaca': 5, 'ig-kenangan': 10, 'ig-panel': 5, 'ig-berdua': 5 }
+  it('jumlah slide sesuai, dan file proyeknya bisa diimpor lagi', () => {
+    expect(Object.fromEntries(all.map((x) => [x.id, x.pages[0].width! / x.pages[0].slideW!]))).toEqual(slides)
+    for (const x of all) {
+      const doc = makeDoc(x.name, x.width, x.height, x.pages)
+      expect(parseProject(JSON.stringify({ app: 'cravto-studio', version: 1, doc, assets: [] })).doc.pages[0].objects.length, x.id).toBe(x.pages[0].objects.length)
+    }
+  })
+  it('semua foto, potongan subjek, dan font benar-benar ada', () => {
+    const fonts = new Set(Object.values(fontData).flatMap((s) => s.split('|').map((f) => f.split(';')[0]))), objs = [...STARTERS.flatMap((x) => x.pages.flatMap((p) => p.objects)), ...TITLES.flatMap(([, make]) => make(100))]
+    const files = objs.flatMap((o) => (o.type === 'image' ? [o.originalSrc, o.maskSrc] : [])).filter((s) => s?.startsWith('/samples/'))
+    expect(files.filter((s) => !existsSync(`public${s}`))).toEqual([])
+    expect([...new Set(objs.flatMap((o) => (o.type === 'text' ? [o.fontFamily, ...(o.spans ?? []).flatMap((s) => s.fontFamily ?? [])] : [])))].filter((f) => !fonts.has(f))).toEqual([])
+  })
+})
+
+describe('kemiringan panel', () => {
+  it('miring lalu kembali ke nol mengembalikan letak semula', () => {
+    const objs = [makeShape('rect', { x: 0, y: 10, width: 100, height: 50 }), makeShape('rect', { x: 300, y: 40, width: 100, height: 50 })]
+    const there = tilted(objs, 20), back = tilted(there, 0)
+    expect(there[0].y).toBeLessThan(10)
+    expect(there[1].y - 40).toBeCloseTo(10 - there[0].y)
+    back.forEach((o, i) => { expect(o.y).toBeCloseTo(objs[i].y); expect(o.tilt).toBeUndefined() })
   })
 })

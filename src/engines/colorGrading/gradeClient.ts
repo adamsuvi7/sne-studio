@@ -29,7 +29,7 @@ function call(req: Omit<GradeRequest, 'id'>): Promise<ImageBitmap | null> {
   const id = ++seq
   return new Promise((resolve, reject) => {
     jobs.set(id, { resolve, reject })
-    getWorker().postMessage({ ...req, id }, req.bitmap ? [req.bitmap] : [])
+    getWorker().postMessage({ ...req, id }, [req.bitmap, req.depth].filter((b) => !!b))
   })
 }
 
@@ -58,12 +58,13 @@ export async function referenceFrom(src: string, name: string): Promise<GradeRef
 const FULL: Area = { x: 0, y: 0, w: 1, h: 1 }
 
 /** Foto hasil grading dari gambar ORIGINAL. maxSide = Infinity untuk resolusi penuh. */
-export async function gradeImage(src: string, config: GradeParams, crop: Area, maxSide: number, once = false): Promise<ImageBitmap> {
+export async function gradeImage(src: string, config: GradeParams, crop: Area, maxSide: number, once = false, depthSrc?: string): Promise<ImageBitmap> {
   const img = await loadImage(src)
   const stats = await statsFor(src, config.input)
   const k = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight))
   const w = Math.max(1, Math.round(img.naturalWidth * k)), h = Math.max(1, Math.round(img.naturalHeight * k))
-  const key = `${src}@${w}${once ? ':once' : ''}`
+  const depthImg = depthSrc && config.camera?.bokeh ? await loadImage(depthSrc).catch(() => null) : null // peta terhapus: foto tetap tampil tanpa bokeh
+  const key = `${src}@${w}${depthImg ? depthSrc : ''}${once ? ':once' : ''}`
   const base = { key, stats, config, crop: config.film.vignette ? crop : FULL, once }
   const bitmap = () => createImageBitmap(img, { premultiplyAlpha: 'none', ...(k < 1 ? { resizeWidth: w, resizeHeight: h, resizeQuality: 'high' } : {}) })
   if (!once && sent.has(key)) {
@@ -71,7 +72,7 @@ export async function gradeImage(src: string, config: GradeParams, crop: Area, m
     if (r) return r // null = sudah tergusur dari cache worker
   }
   if (!once) sent.add(key)
-  const r = await call({ ...base, bitmap: await bitmap() })
+  const r = await call({ ...base, bitmap: await bitmap(), depth: depthImg ? await createImageBitmap(depthImg) : undefined })
   if (!r) throw new Error('Mesin warna gagal memproses foto')
   return r
 }

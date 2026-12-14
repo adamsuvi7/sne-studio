@@ -31,3 +31,9 @@ export function hitObject(o: DesignObject, px: number, py: number) {
   const p = toLocal(o, px, py)
   return p.x >= 0 && p.y >= 0 && p.x <= o.width && p.y <= o.height
 }
+
+/** Miringkan sekelompok elemen sebagai satu panel: tiap elemen miring di porosnya sendiri, lalu digeser sesuai jaraknya dari tengah panel. Bisa diulang dari kemiringan sebelumnya. */
+export function tilted(objs: DesignObject[], deg: number): DesignObject[] {
+  const l = Math.min(...objs.map((o) => o.x)), r = Math.max(...objs.map((o) => o.x + o.width)), tan = (v = 0) => Math.tan((v * Math.PI) / 180)
+  return objs.map((o) => ({ ...o, tilt: deg || undefined, y: o.y + (tan(deg) - tan(o.tilt)) * (o.x + o.width / 2 - (l + r) / 2) }))
+}
