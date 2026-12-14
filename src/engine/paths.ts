@@ -72,6 +72,18 @@ export function tracePath(ctx: Ctx, kind: ShapeKind | Mask, w: number, h: number
       ctx.lineTo(X(t), q); ctx.bezierCurveTo(X(t), c, X(t + c), 0, X(t + q), 0)
       ctx.closePath(); break
     }
+    // Balon lonjong dengan ekor runcing di kanan bawah, satu kontur
+    case 'speech': {
+      const bh = h * 0.8, q = Math.min(r || bh / 2, bh / 2, w * 0.3), c = q * 0.448
+      ctx.moveTo(q, 0); ctx.lineTo(w - q, 0); ctx.bezierCurveTo(w - c, 0, w, c, w, q)
+      ctx.lineTo(w, bh - q); ctx.bezierCurveTo(w, bh - c, w - c, bh, w - q, bh)
+      ctx.lineTo(Math.min(w * 0.84, w - q), bh); ctx.lineTo(w * 0.83, h); ctx.lineTo(Math.min(w * 0.84, w - q) - bh * 0.3, bh)
+      ctx.lineTo(q, bh); ctx.bezierCurveTo(c, bh, 0, bh - c, 0, bh - q)
+      ctx.lineTo(0, q); ctx.bezierCurveTo(0, c, c, 0, q, 0)
+      ctx.closePath(); break
+    }
+    // Kursor panah seperti tombol geser
+    case 'cursor': poly(ctx, P(0, 0, 1, 0.5, 0, 1, 0.28, 0.5), R); break
     case 'blob':
       ctx.moveTo(w * 0.5, 0.02 * h)
       B(0.78, -0.04, 1.02, 0.2, 0.98, 0.48); B(0.95, 0.74, 0.86, 0.98, 0.56, 0.98)

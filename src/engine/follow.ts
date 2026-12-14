@@ -2,7 +2,7 @@ import type { DesignDoc, ImageObj, Page } from '../types'
 
 // Subjek di depan teks adalah potongan dari foto induknya. Ia disamakan setelah setiap edit, jadi menggeser,
 // memotong, atau mewarnai foto induk tidak pernah membuat potongannya meleset.
-const SYNC = ['x', 'y', 'width', 'height', 'rotation', 'opacity', 'hidden', 'crop', 'flipX', 'flipY', 'mask', 'cornerRadius', 'gradeParams', 'naturalW', 'naturalH'] as const
+const SYNC = ['x', 'y', 'width', 'height', 'rotation', 'opacity', 'hidden', 'crop', 'flipX', 'flipY', 'mask', 'cornerRadius', 'gradeParams', 'depthSrc', 'naturalW', 'naturalH'] as const
 
 function syncPage(p: Page): Page {
   if (!p.objects.some((o) => o.type === 'image' && o.followId)) return p

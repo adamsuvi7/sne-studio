@@ -51,7 +51,7 @@ export function fillPages(tpl: Page, rows: string[][], map: (string | null)[], a
     page.name = row[0]?.slice(0, 40) ?? ''
     page.objects = page.objects.map((o, i) => {
       const id = tpl.objects[i].id, v = values.get(id)
-      if (o.type === 'text' && v !== undefined) { const t = { ...o, text: v.replace(/\\n/g, '\n') }; return { ...t, fontSize: fit(t, o.height) } }
+      if (o.type === 'text' && v !== undefined) { const t = { ...o, text: v.replace(/\\n/g, '\n'), spans: undefined }; return { ...t, fontSize: fit(t, o.height) } }
       if (o.type !== 'image') return o
       let a = v === undefined ? undefined : assets.find((x) => base(x.name) === base(v))
       if (v !== undefined && !a) missing.add(v)

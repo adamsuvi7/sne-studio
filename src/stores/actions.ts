@@ -3,7 +3,7 @@ import type { GradeParams } from '../engines/colorGrading/types'
 import { cloneObjects, clonePage, makeFrame, makeImage, makePage, slotLabel } from '../engine/factory'
 import { frameNear } from '../engine/frames'
 import { fillImage } from '../engine/crop'
-import { boxOf, toPage, unionBox } from '../engine/geometry'
+import { boxOf, tilted, toPage, unionBox } from '../engine/geometry'
 import { magicResize, pageInSize } from '../engine/resize'
 import { frameOf, sizeOf, slideCount, type PageSize } from '../engine/size'
 import { uid } from '../lib/util'
@@ -24,6 +24,11 @@ export function patchObjects(ids: string[], p: Patch | ((o: DesignObject) => Pat
   }, tag && `${tag}:${ids.join()}`)
 }
 export const patchSelected = (p: Patch | ((o: DesignObject) => Patch), tag?: string) => patchObjects(ui().sel, p, tag)
+/** Kemiringan ala panel 3D; pilihan ganda miring sebagai satu bidang. */
+export function tiltSelected(deg: number) {
+  const next = new Map(tilted(selected(), deg).map((o) => [o.id, o]))
+  patchSelected((o) => ({ tilt: next.get(o.id)!.tilt, y: next.get(o.id)!.y }), 'tilt')
+}
 /** Ganti isi beberapa halaman sekaligus dalam satu langkah Undo. */
 export const replacePages = (pages: Page[]) => useDoc.getState().edit((d) => { for (const p of pages) { const i = d.pages.findIndex((x) => x.id === p.id); if (i >= 0) d.pages[i] = p } })
 
@@ -203,7 +208,7 @@ export const nudge = (dx: number, dy: number) => {
 }
 
 const STYLE: Record<DesignObject['type'], string[]> = {
-  text: ['fontFamily', 'fontSize', 'bold', 'italic', 'underline', 'strike', 'color', 'align', 'letterSpacing', 'lineHeight', 'effect', 'effectColor', 'effectAmount'],
+  text: ['fontFamily', 'fontSize', 'bold', 'italic', 'underline', 'strike', 'color', 'align', 'letterSpacing', 'lineHeight', 'effect', 'effectColor', 'effectAmount', 'weight', 'fill', 'jitter', 'rough', 'skew', 'warp'],
   shape: ['fill', 'stroke', 'strokeWidth', 'cornerRadius'],
   line: ['stroke', 'strokeWidth', 'dash', 'startArrow', 'endArrow'],
   icon: ['color', 'strokeWidth', 'filled'],
@@ -213,7 +218,7 @@ const STYLE: Record<DesignObject['type'], string[]> = {
 export const mainColor = (o: DesignObject): string | null =>
   o.type === 'text' || o.type === 'icon' ? o.color : o.type === 'shape' ? (o.fill.kind === 'solid' ? o.fill.color : o.fill.from) : o.type === 'image' ? null : o.stroke
 export const colorPatch = (o: DesignObject, c: string): Patch =>
-  o.type === 'text' || o.type === 'icon' ? { color: c } : o.type === 'shape' ? { fill: { kind: 'solid', color: c } } : o.type === 'image' ? {} : { stroke: c }
+  o.type === 'text' ? { color: c, fill: undefined } : o.type === 'icon' ? { color: c } : o.type === 'shape' ? { fill: { kind: 'solid', color: c } } : o.type === 'image' ? {} : { stroke: c }
 
 export function copyStyle() {
   const o = selected()[0]
@@ -261,7 +266,7 @@ export function imageToBackground() {
   const o = selected()[0]
   if (o?.type !== 'image' || !o.originalSrc) return
   const { width, height } = pageSize()
-  const full: ImageObj = { ...o, x: 0, y: 0, width, height, rotation: 0, mask: 'none', cornerRadius: 0, strokeWidth: 0, shadow: undefined, groupId: undefined, isFrame: false, maskSrc: undefined, followId: undefined }
+  const full: ImageObj = { ...o, x: 0, y: 0, width, height, rotation: 0, mask: 'none', cornerRadius: 0, strokeWidth: 0, shadow: undefined, groupId: undefined, isFrame: false, maskSrc: undefined, depthSrc: undefined, followId: undefined }
   const fit = fillImage(full, o.originalSrc, o.naturalW, o.naturalH)
   editPage((p) => { p.objects = [{ ...full, ...fit }, ...p.objects.filter((x) => x.id !== o.id)] })
 }

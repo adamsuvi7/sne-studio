@@ -27,5 +27,5 @@ export function refitCrop(o: ImageObj, w: number, h: number): Crop {
 /** Isi objek gambar/frame dengan foto lain, ukuran kotak tetap. */
 export function fillImage(o: ImageObj, src: string, natW: number, natH: number): Partial<ImageObj> {
   const win = photoWindow(o)
-  return { originalSrc: src, naturalW: natW, naturalH: natH, crop: coverCrop(natW, natH, win.w, win.h), flipX: false, flipY: false }
+  return { originalSrc: src, naturalW: natW, naturalH: natH, crop: coverCrop(natW, natH, win.w, win.h), flipX: false, flipY: false, maskSrc: undefined, depthSrc: undefined }
 }

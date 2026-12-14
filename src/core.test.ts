@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { applyGradeCpu, bakeLut, decodeInput, LUT_SIZE, toCube } from './engines/colorGrading/lut'
-import { computeStats, extractPalette, hexToLab, labToHex } from './engines/colorGrading/lab'
+import { applyGradeCpu, bakeLut, curveAt, decodeInput, LUT_SIZE, mixLab, toCube } from './engines/colorGrading/lut'
+import { computeStats, extractPalette, hexToLab, labToHex, type Triple } from './engines/colorGrading/lab'
+import { colorDistance } from './engines/colorGrading/transport'
 import { INPUTS, newGrade, STOCKS, upgradeGrade, type GradeParams } from './engines/colorGrading/types'
 import { coverCrop, refitCrop } from './engine/crop'
 import { makeDoc, makeImage, makePage, makeShape, makeText } from './engine/factory'
@@ -41,7 +42,7 @@ describe('color grading', () => {
     expect(Math.max(...out.map((v, i) => Math.abs(v - cool[i])))).toBeLessThanOrEqual(2)
   })
   it.each([0, 100])('split tone %i: statistik pindah ke referensi', (split) => {
-    const before = computeStats(cool), after = computeStats(grade(cool, { ...newGrade(), match: { color: 100, tone: 100, split }, reference: ref }))
+    const before = computeStats(cool), after = computeStats(grade(cool, { ...newGrade(), match: { color: 100, tone: 100, split, exact: 0 }, reference: ref }))
     for (const k of [0, 1, 2]) expect(Math.abs(after.mean[k] - ref.stats.mean[k])).toBeLessThan(Math.max(3, Math.abs(before.mean[k] - ref.stats.mean[k]) * 0.25))
   })
   it('intensity 0 = asli, 50 = di tengah', () => {
@@ -52,7 +53,7 @@ describe('color grading', () => {
     expect(half).toBeLessThan(ref.stats.mean[2] - 5)
   })
   it('tonal 0 menjaga L*', () => {
-    const out = computeStats(grade(cool, { ...newGrade(), reference: ref, match: { color: 100, tone: 0, split: 100 } }))
+    const out = computeStats(grade(cool, { ...newGrade(), reference: ref, match: { color: 100, tone: 0, split: 100, exact: 100 } }))
     expect(Math.abs(out.mean[0] - computeStats(cool).mean[0])).toBeLessThan(1.5)
   })
   it('penyesuaian bergerak ke arah yang benar', () => {
@@ -181,5 +182,34 @@ describe('file', () => {
     expect(() => parseProject(pack(doc))).toThrow(/sumber foto/)
     expect(() => parseProject(pack({ ...doc, width: 'x' }))).toThrow()
     expect(parseProject(pack(makeDoc('ok', 100, 100))).doc.name).toBe('ok')
+  })
+})
+
+describe('peniruan warna 3D', () => {
+  // Dua "foto" dengan sebaran warna yang bentuknya berbeda: rerata dan simpangan saja tidak cukup untuk menyamakannya
+  const photo = (f: (t: number, s: number) => [number, number, number]) => { const px = new Uint8ClampedArray(64 * 64 * 4); for (let i = 0; i < 4096; i++) { const [r, g, b] = f((i % 64) / 63, Math.floor(i / 64) / 63); px.set([r, g, b, 255], i * 4) } return px }
+  const a = photo((t, s) => [60 + 120 * t, 80 + 90 * s, 90 + 60 * t]), b = photo((t, s) => (s > 0.6 ? [235 - 40 * t, 150 + 30 * t, 70] : [20 + 60 * t, 45 + 50 * t, 60 + 70 * s]))
+  const run = (exact: number) => {
+    const cfg = { ...newGrade(), match: { color: 100, tone: 100, split: 100, exact }, reference: { name: 'r', stats: computeStats(b), palette: [] } }, out = a.slice()
+    applyGradeCpu(out, 64, 64, bakeLut(computeStats(a), cfg), cfg, { x: 0, y: 0, w: 1, h: 1 })
+    return colorDistance(computeStats(out).samples!, computeStats(b).samples!)
+  }
+  it('jauh lebih dekat ke referensi daripada penyamaan statistik', () => {
+    const before = colorDistance(computeStats(a).samples!, computeStats(b).samples!), stats = run(0), exact = run(100)
+    expect(exact).toBeLessThan(before * 0.25)
+    expect(exact).toBeLessThan(stats * 0.6)
+  })
+})
+
+describe('mixer warna', () => {
+  it('HSL hanya menyentuh rona yang dipilih', () => {
+    const red: Triple = [50, 60, 37], blue: Triple = [40, 0, -50], cfg = { hsl: { blue: [0, -100, 0] as [number, number, number] } }
+    expect(Math.hypot(mixLab(blue, cfg)[1], mixLab(blue, cfg)[2])).toBeLessThan(8)
+    mixLab(red, cfg).forEach((v, i) => expect(v).toBeCloseTo(red[i], 5))
+  })
+  it('kurva lurus tidak mengubah apa pun dan kurva apa pun tidak berbalik arah', () => {
+    expect(curveAt([0, 25, 50, 75, 100], 37)).toBeCloseTo(37, 6)
+    const v = Array.from({ length: 101 }, (_, i) => curveAt([0, 5, 50, 95, 100], i))
+    expect(v.every((x, i) => !i || x >= v[i - 1] - 1e-9)).toBe(true)
   })
 })

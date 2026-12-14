@@ -7,6 +7,8 @@ export interface GradeRequest {
   id: number
   key: string
   bitmap?: ImageBitmap
+  /** Peta jarak untuk bokeh, selalu dikirim bersama fotonya */
+  depth?: ImageBitmap
   stats: LabStats
   config: GradeParams
   crop: Area
@@ -16,7 +18,8 @@ export interface GradeRequest {
 
 const scope = self as unknown as DedicatedWorkerGlobalScope
 // Foto yang sudah di-decode, agar menggeser slider tidak mengirim ulang foto
-const sources = new Map<string, ImageBitmap>()
+const sources = new Map<string, { photo: ImageBitmap; depth?: ImageBitmap }>()
+const close = (s?: { photo: ImageBitmap; depth?: ImageBitmap }) => { s?.photo.close(); s?.depth?.close() }
 const MAX_SOURCES = 8
 
 let gpu: GradeRenderer | null | undefined
@@ -34,25 +37,25 @@ function renderer(): GradeRenderer | null {
 }
 
 scope.onmessage = (e: MessageEvent<GradeRequest>) => {
-  const { id, key, bitmap, stats, config, crop, once } = e.data
+  const { id, key, bitmap, depth, stats, config, crop, once } = e.data
   try {
     if (bitmap && !once) {
-      sources.get(key)?.close()
-      sources.set(key, bitmap)
-      if (sources.size > MAX_SOURCES) { const [k, b] = sources.entries().next().value!; b.close(); sources.delete(k) }
+      close(sources.get(key))
+      sources.set(key, { photo: bitmap, depth })
+      if (sources.size > MAX_SOURCES) { const [k, b] = sources.entries().next().value!; close(b); sources.delete(k) }
     }
-    const src = bitmap ?? sources.get(key)
+    const from = bitmap ? { photo: bitmap, depth } : sources.get(key), src = from?.photo
     if (!src) { scope.postMessage({ id, missing: true }); return }
-    if (!bitmap) { sources.delete(key); sources.set(key, src) } // segarkan urutan LRU
+    if (!bitmap) { sources.delete(key); sources.set(key, from) } // segarkan urutan LRU
 
     const g = renderer()
     // Slider film tidak mengubah LUT, jadi LUT hanya dipanggang saat bagian warnanya berubah
-    const k = JSON.stringify([stats, config.input, config.reference?.stats, config.match, config.skin, config.adjust, config.film.stock, config.film.stockAmount])
+    const k = JSON.stringify([stats, config.input, config.reference?.stats, config.match, config.skin, config.adjust, config.film.stock, config.film.stockAmount, config.hsl, config.wheels, config.curve])
     if (k !== lutKey) { lut = bakeLut(stats, config); lutKey = k; g?.setLut(lut) }
 
     let result: ImageBitmap
     if (g && Math.max(src.width, src.height) <= g.maxSize) {
-      if (bound !== key || bitmap) { g.setSource(src); bound = once ? '' : key }
+      if (bound !== key || bitmap) { g.setSource(src, from.depth); bound = once ? '' : key }
       g.render(src.width, src.height, config, { crop })
       result = (g.canvas as OffscreenCanvas).transferToImageBitmap()
     } else {
@@ -63,7 +66,7 @@ scope.onmessage = (e: MessageEvent<GradeRequest>) => {
       ctx.putImageData(px, 0, 0)
       result = c.transferToImageBitmap()
     }
-    if (once) bitmap?.close()
+    if (once) close(from)
     scope.postMessage({ id, result }, [result])
   } catch (err) {
     scope.postMessage({ id, error: String(err) })

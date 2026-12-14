@@ -1,3 +1,4 @@
+import { sampleLab } from './transport'
 import type { LabStats } from './types'
 
 // sRGB (D65) <-> CIE L*a*b*
@@ -60,10 +61,12 @@ export function computeStats(data: ArrayLike<number>, decode?: (r: number, g: nu
   const sum = [0, 0, 0], sq = [0, 0, 0]
   const hist = new Array<number>(101).fill(0)
   const zone = { sa: 0, sb: 0, sw: 0, ma: 0, mb: 0, mw: 0, ha: 0, hb: 0, hw: 0 }
+  const all: Triple[] = []
   let n = 0
   for (let i = 0; i < data.length; i += 4) {
     if (data[i + 3] < 128) continue // piksel transparan bukan bagian foto
     const lab = decode ? linearToLab(...decode(data[i] / 255, data[i + 1] / 255, data[i + 2] / 255)) : rgb8ToLab(data[i], data[i + 1], data[i + 2])
+    all.push(lab)
     for (let k = 0; k < 3; k++) { sum[k] += lab[k]; sq[k] += lab[k] * lab[k] }
     hist[Math.min(100, Math.max(0, Math.round(lab[0])))]++
     const s = shadowWeight(lab[0]), h = highlightWeight(lab[0]), m = Math.max(0, 1 - s - h)
@@ -80,7 +83,7 @@ export function computeStats(data: ArrayLike<number>, decode?: (r: number, g: nu
   // Zona yang nyaris kosong tidak punya tint sendiri: pakai rata-rata foto
   const enough = n * 0.004
   return {
-    mean, std, cdf,
+    mean, std, cdf, samples: sampleLab(all),
     shadow: zone.sw > enough ? [zone.sa / zone.sw, zone.sb / zone.sw] : [mean[1], mean[2]],
     mid: zone.mw > enough ? [zone.ma / zone.mw, zone.mb / zone.mw] : [mean[1], mean[2]],
     highlight: zone.hw > enough ? [zone.ha / zone.hw, zone.hb / zone.hw] : [mean[1], mean[2]],

@@ -9,7 +9,7 @@ import { referenceFrom } from '../../engines/colorGrading/gradeClient'
 import { MOODS } from '../../engines/colorGrading/presets'
 import { boxOf } from '../../engine/geometry'
 import { sizeOf } from '../../engine/size'
-import { fitFont } from '../../engine/textLayout'
+import { fitFont, fontKeys } from '../../engine/textLayout'
 import { renderRegions } from '../../export/render'
 import { ensureFont } from '../../lib/fonts'
 import { currentPage, goPage, replacePages, select } from '../../stores/actions'
@@ -95,7 +95,7 @@ function BatchTool({ page }: { page: Page }) {
   const run = async () => {
     setBusy(true)
     try {
-      await Promise.all(page.objects.flatMap((o) => (o.type === 'text' ? [ensureFont(o.fontFamily)] : [])))
+      await Promise.all(page.objects.flatMap((o) => (o.type === 'text' ? fontKeys(o).map(ensureFont) : [])))
       const main = page.objects.find((o): o is ImageObj => o.type === 'image' && !!o.originalSrc && !o.followId)
       const reference = !match || !main ? null : main.gradeParams?.reference ?? await referenceFrom(main.originalSrc!, main.name)
       const data = rows.length ? rows.slice(0, count) : photos.map(() => [])
