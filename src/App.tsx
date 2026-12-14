@@ -8,6 +8,7 @@ import { switchMode } from './stores/actions'
 import { useAssets } from './stores/assetStore'
 import { useDoc } from './stores/documentStore'
 import { openDoc, startAutosave } from './stores/projects'
+import { startCloud, waitFirstSync } from './stores/sync'
 import { useUI } from './stores/uiStore'
 
 function Toast() {
@@ -26,7 +27,9 @@ export function App() {
     void useAssets.getState().load().then(async () => {
       const id = /^#\/p\/([\w-]+)$/.exec(location.hash)?.[1]
       if (!id || useDoc.getState().doc) return
-      const doc = await idb.get<DesignDoc>('projects', id).catch(() => undefined)
+      let doc = await idb.get<DesignDoc>('projects', id).catch(() => undefined)
+      // Belum ada di browser ini, tapi mungkin ada di akun: tunggu sinkron pertama lalu cari lagi
+      if (!doc && await waitFirstSync()) doc = await idb.get<DesignDoc>('projects', id).catch(() => undefined)
       const mode = sessionStorage.getItem('cravto-mode') // dipilih dari halaman Cravto Video
       sessionStorage.removeItem('cravto-mode')
       if (doc) { openDoc(doc); if (mode === 'carousel' || mode === 'design') switchMode(mode) }
@@ -35,7 +38,8 @@ export function App() {
         useUI.getState().notify('Proyek itu tidak ada di browser ini', true)
       }
     })
-    return startAutosave()
+    const stopCloud = startCloud(), stopSave = startAutosave()
+    return () => { stopCloud(); stopSave() }
   }, [])
   if (!ready) return null
   return <>{hasDoc ? <Editor /> : <Home />}<Toast /></>

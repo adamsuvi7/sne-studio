@@ -8,6 +8,7 @@ import { findPage, useDoc } from '../stores/documentStore'
 import { closeDoc, openDoc, saveNow } from '../stores/projects'
 import { useUI } from '../stores/uiStore'
 import { IconBtn, Logo, pickFiles, Popover } from './ui'
+import { AccountButton } from './Account'
 
 export function toggleTheme() {
   const theme = useUI.getState().theme === 'dark' ? 'light' : 'dark'
@@ -98,6 +99,7 @@ export function TopBar() {
       <ProjectName />
       <div className="side end">
         <ThemeButton />
+        <AccountButton />
         <IconBtn label="Preview" text onClick={() => set({ modal: 'preview' })}><Play size={16} /></IconBtn>
         <button type="button" className="btn primary" onClick={() => set({ modal: 'export' })}><Download size={15} />Export</button>
       </div>

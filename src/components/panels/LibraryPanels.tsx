@@ -22,6 +22,7 @@ import { useUI, type DrawTool } from '../../stores/uiStore'
 import { ColorButton, ColorEditor, IMAGE_ACCEPT, NumField, pickFiles, Segment, Slider } from '../ui'
 import { FontPicker } from '../FontPicker'
 import { TemplateThumb } from '../thumbs'
+import { useCloud } from '../../lib/cloud'
 
 // ---------------- Templates ----------------
 function applyTemplate(t: TemplateDef) {
@@ -29,7 +30,8 @@ function applyTemplate(t: TemplateDef) {
   const d = useDoc.getState().doc!
   const empty = d.pages.every((p) => !p.objects.length)
   const cur = findPage(d, useUI.getState().pageId), a = sizeOf(d, cur)
-  const fits = !t.pages[0].slideW && !cur.slideW && a.width === t.width && a.height === t.height
+  // Halaman aktif hanya diganti bila masih kosong; yang sudah berisi tidak ditimpa (template masuk sebagai halaman baru, seperti Canva)
+  const fits = !cur.objects.length && !t.pages[0].slideW && !cur.slideW && a.width === t.width && a.height === t.height
   useDoc.getState().edit((doc) => {
     if (empty) { doc.width = t.width; doc.height = t.height; doc.pages = pages; return }
     const own = pages.map((p) => (doc.width === t.width && doc.height === t.height ? p : { width: t.width, height: t.height, ...p }))
@@ -143,7 +145,7 @@ function AssetGrid({ list }: { list: AssetRecord[] }) {
 }
 
 export function UploadsPanel() {
-  const { assets, upload } = useAssets()
+  const { assets, upload } = useAssets(), online = useCloud((s) => !!s.user)
   const [over, setOver] = useState(false)
   const list = assets.filter((a) => a.kind === 'image')
   return (
@@ -152,7 +154,7 @@ export function UploadsPanel() {
         type="button" className={`dropzone${over ? ' on' : ''}`} onClick={() => void pickFiles(IMAGE_ACCEPT, true).then((f) => upload(f))}
         onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); void upload([...e.dataTransfer.files]) }}
       ><Upload size={18} /><span>Unggah foto atau SVG</span><small>Klik, atau seret file ke sini. HEIC iPhone didukung.</small></button>
-      <p className="muted">Foto tersimpan di browser ini saja, tidak dikirim ke server.</p>
+      <p className="muted">{online ? 'Foto ikut tersimpan di akunmu dan muncul di perangkat lain.' : 'Foto tersimpan di browser ini saja, tidak dikirim ke server.'}</p>
       <AssetGrid list={list} />
     </div>
   )
