@@ -39,10 +39,12 @@ async function halfFloatGpu(): Promise<boolean> {
   return !!(await gpu?.requestAdapter().catch(() => null))?.features.has('shader-f16')
 }
 
-/** BiRefNet (MIT, 115 MB): helai rambut dan benda tipis ikut terbaca. Hanya di GPU. */
+/** BiRefNet (MIT, 123 MB): helai rambut dan benda tipis ikut terbaca. Hanya di GPU.
+ *  Ekspor onnx-community selalu gagal di browser: shadernya melebihi batas buffer WebGPU dan memorinya habis.
+ *  Ekspor ini berbobot sama dengan graf yang sudah dirapikan. Berkasnya sudah fp16, jadi `dtype` cukup 'fp32'. */
 async function fine(): Promise<Runner> {
-  const lib = await library(), id = 'onnx-community/BiRefNet_lite-ONNX', progress_callback = progress()
-  const [model, prep] = await Promise.all([lib.AutoModel.from_pretrained(id, { dtype: 'fp16', device: 'webgpu', progress_callback }), lib.AutoProcessor.from_pretrained(id, {})])
+  const lib = await library(), id = 'wonfy/BiRefNet_lite-ONNX-webgpu', revision = 'c40eaa22fb1af9edcf75c7b79d25ed8a8e901140', progress_callback = progress()
+  const [model, prep] = await Promise.all([lib.AutoModel.from_pretrained(id, { revision, dtype: 'fp32', model_file_name: 'model_fp16', device: 'webgpu', progress_callback }), lib.AutoProcessor.from_pretrained(id, { revision })])
   return async (px) => {
     const { pixel_values } = await prep(raw(lib, px))
     const out = Object.values(await model({ input_image: pixel_values }))[0], t = (Array.isArray(out) ? out.at(-1)! : out).sigmoid()
@@ -64,7 +66,7 @@ async function depth(): Promise<Runner> {
   const run = await lib.pipeline('depth-estimation', 'onnx-community/depth-anything-v2-small', { dtype: gpu ? 'fp16' : 'q8', device: gpu ? 'webgpu' : 'wasm', progress_callback: progress() })
   return async (px) => { const { depth: d } = (await run(raw(lib, px))) as { depth: Raw }; return { data: d.data, w: d.width, h: d.height } }
 }
-const runners: Partial<Record<VisionRequest['task'], Promise<Runner>>> = {}
+const runners: Partial<Record<VisionRequest['task'] | 'light', Promise<Runner>>> = {}
 
 /** Perbesar peta ke ukuran foto dengan penghalusan bawaan kanvas. */
 function upscale(p: Plane, w: number, h: number): Float32Array {
@@ -79,7 +81,8 @@ function upscale(p: Plane, w: number, h: number): Float32Array {
 }
 
 async function infer(task: VisionRequest['task'], px: ImageData, lite?: boolean): Promise<Plane> {
-  const run = await (runners[task] ??= (task === 'depth' ? depth : lite || !(await halfFloatGpu()) ? light : fine)())
+  const kind = task === 'cutout' && (lite || !(await halfFloatGpu())) ? 'light' : task
+  const run = await (runners[kind] ??= { depth, light, cutout: fine }[kind]())
   post({ working: true })
   return run(px)
 }
