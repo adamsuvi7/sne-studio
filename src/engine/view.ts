@@ -1,7 +1,7 @@
 import { sizeOf } from './size'
 import { findPage, useDoc } from '../stores/documentStore'
 import { useUI } from '../stores/uiStore'
-import { clamp } from '../lib/util'
+import { clamp, isNarrow } from '../lib/util'
 
 const MARGIN = 56
 export const MIN_ZOOM = 0.02, MAX_ZOOM = 8
@@ -10,6 +10,11 @@ export function fitView() {
   const doc = useDoc.getState().doc, { viewport: v, set, pageId } = useUI.getState()
   if (!doc) return
   const d = sizeOf(doc, findPage(doc, pageId))
+  // Di HP seluruh panorama jadi sangat kecil (9 slide = zoom 4%), jadi pas-kan ke slide pertama saja.
+  if (d.slideW && d.width > d.slideW && isNarrow()) {
+    const zoom = clamp(Math.min((v.w - MARGIN * 2) / d.slideW, (v.h - MARGIN * 2) / d.height), MIN_ZOOM, MAX_ZOOM)
+    return set({ zoom, fitMode: true, pan: { x: (v.w - d.slideW * zoom) / 2, y: (v.h - d.height * zoom) / 2 } })
+  }
   const right = d.slideW && v.w > 700 ? MARGIN + 92 : MARGIN // ruang untuk tombol Tambah slide
   const zoom = clamp(Math.min((v.w - MARGIN - right) / d.width, (v.h - MARGIN * 2) / d.height), MIN_ZOOM, MAX_ZOOM)
   set({ zoom, fitMode: true, pan: { x: (v.w - right + MARGIN - d.width * zoom) / 2, y: (v.h - d.height * zoom) / 2 } })
