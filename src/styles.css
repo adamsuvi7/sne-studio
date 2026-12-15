@@ -407,3 +407,14 @@ input.zoom { width: 110px; }
 .cutout canvas { display: block; max-width: 100%; max-height: 62dvh; touch-action: none; cursor: none; }
 .cutout i { position: absolute; transform: translate(-50%, -50%); border-radius: 50%; border: 1.5px solid #fff; outline: 1px solid #000; opacity: 0; pointer-events: none; }
 .row.end { justify-content: flex-end; }
+
+/* Look Film */
+.film-look > span { display: grid; gap: 1px; text-align: left; padding: 5px 7px 6px; }
+.film-look b { font-size: 12px; font-weight: 600; }
+.film-look small { font-size: 10.5px; color: var(--text-2); }
+.link svg { vertical-align: -2px; margin-right: 4px; }
+.reel-stage { position: relative; display: grid; place-items: center; background: #0a0a0a; border-radius: var(--r); overflow: hidden; min-height: 200px; }
+.reel-canvas { display: block; max-width: 100%; max-height: min(62dvh, 640px); width: auto; height: auto; touch-action: none; user-select: none; -webkit-user-select: none; cursor: pointer; }
+.reel-wait { position: absolute; }
+.reel-note { font-size: 12px; margin-top: -6px; }
+.reel-count { text-align: center; font-variant-numeric: tabular-nums; font-size: 12px; }

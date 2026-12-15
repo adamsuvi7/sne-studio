@@ -20,6 +20,7 @@ import { CutoutEditor } from './CutoutEditor'
 import { EffectsPanel } from './panels/EffectsPanel'
 import { ElementsPanel } from './panels/ElementsPanel'
 import { GradePanel } from './panels/GradePanel'
+import { FilmLookReel } from './FilmLookReel'
 import { LayersPanel } from './panels/LayersPanel'
 import { BrandPanel, DrawPanel, PositionPanel, TemplatesPanel, TextPanel, UploadsPanel } from './panels/LibraryPanels'
 import { TopBar } from './TopBar'
@@ -124,6 +125,7 @@ export function Editor() {
       {modal === 'carousel' && <CarouselDialog />}
       {modal === 'swipe' && <SwipePreview />}
       {modal === 'cutout' && <CutoutEditor />}
+      {modal === 'films' && <FilmLookReel />}
     </div>
   )
 }

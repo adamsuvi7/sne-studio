@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Columns2, Crosshair, Eye, FileDown, ImageUp, RotateCcw, Save, Trash2, X } from 'lucide-react'
+import { Clapperboard, Columns2, Crosshair, Eye, FileDown, ImageUp, RotateCcw, Save, Trash2, X } from 'lucide-react'
 import type { ImageObj } from '../../types'
 import { newGrade, NO_FILM, ZERO_ADJUST, type FilmParams, type FilmStock, type GradeAdjust, type GradeParams, type GradePreset, type InputProfile } from '../../engines/colorGrading/types'
 import { MOOD_GROUPS, MOODS } from '../../engines/colorGrading/presets'
+import { FILM_LOOKS, filmLookOf } from '../../engines/colorGrading/films'
 import { cubeFor, referenceFrom } from '../../engines/colorGrading/gradeClient'
 import { colorPatch, gradeAll, patchSelected, select, setGrade } from '../../stores/actions'
 import { useAssets } from '../../stores/assetStore'
@@ -52,6 +53,8 @@ export function GradePanel() {
   const cfg = target?.gradeParams ?? newGrade()
   const palette = cfg.reference?.palette ?? lastReference?.palette
   const photos = assets.filter((a) => a.kind === 'image').slice(0, 20)
+  const film = filmLookOf(cfg)
+  const [allFilms, setAllFilms] = useState(false)
 
   const change = (p: Partial<GradeParams>, tag?: string) => setGrade(ids, (c) => ({ ...(c ?? newGrade()), ...p }), tag)
   const applyPreset = (p: GradePreset) => {
@@ -104,6 +107,21 @@ export function GradePanel() {
             {photos.map((a) => <button key={a.id} type="button" className="tile" title={`Pakai "${a.name}" sebagai referensi`} onClick={() => void matchTo(`asset:${a.id}`, a.name)}><GradeThumb src={`asset:${a.id}`} config={null} /></button>)}
           </div>
         )}
+      </section>
+
+      <section>
+        <div className="row between"><h4>Look Film</h4><button type="button" className="link" onClick={() => set({ modal: 'films' })}><Clapperboard size={13} />Putar semua</button></div>
+        <p className="muted">Warna ala film terkenal, langsung di fotomu. Atur kekuatannya dengan Intensity di bawah.</p>
+        <div className="grid2 film-looks">
+          {(allFilms ? FILM_LOOKS : FILM_LOOKS.slice(0, 6)).map((f) => (
+            <button key={f.id} type="button" className={`tile film-look${film?.id === f.id ? ' on' : ''}`} aria-pressed={film?.id === f.id} title={f.note} onClick={() => applyPreset(f)}>
+              <GradeThumb src={target.originalSrc!} crop={target.crop} config={f.config} />
+              <span><b className="ellipsis">{f.title}</b><small className="ellipsis">{`${f.year} · ${f.dop}`}</small></span>
+            </button>
+          ))}
+        </div>
+        <button type="button" className="link" onClick={() => setAllFilms(!allFilms)}>{allFilms ? 'Tampilkan lebih sedikit' : `Lihat semua ${FILM_LOOKS.length} look film`}</button>
+        {film && <div className="ref-card"><small className="muted">{`${film.title} (${film.year}) · Sinematografer ${film.dop}`}</small><span className="muted">{film.note}</span></div>}
       </section>
 
       <section>
