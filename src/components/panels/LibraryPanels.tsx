@@ -14,7 +14,7 @@ import { srcUrl } from '../../lib/images'
 import { cssFamily, ensureFont } from '../../lib/fonts'
 import { TITLES } from '../../templates/kit'
 import { inkOf, ObjectsTile } from '../Tiles'
-import { uid } from '../../lib/util'
+import { isNarrow, uid } from '../../lib/util'
 import { addObjects, align, insertImage, patchObjects, reorder, type Edge } from '../../stores/actions'
 import { assetInUse, useAssets } from '../../stores/assetStore'
 import { findPage, useDoc } from '../../stores/documentStore'
@@ -36,7 +36,8 @@ function applyTemplate(t: TemplateDef) {
     // Ukuran sama: halaman aktif diganti. Ukuran lain: disisipkan sesudahnya, isi yang ada tidak disentuh.
     doc.pages.splice(doc.pages.findIndex((p) => p.id === cur.id) + (fits ? 0 : 1), fits ? 1 : 0, ...own)
   })
-  useUI.getState().set({ pageId: pages[0].id, sel: [], fitMode: true })
+  // Di HP tutup panel sesudah memilih template, supaya hasilnya langsung terlihat.
+  useUI.getState().set({ pageId: pages[0].id, sel: [], fitMode: true, ...(isNarrow() ? { panel: null } : {}) })
 }
 
 export function TemplatesPanel() {
