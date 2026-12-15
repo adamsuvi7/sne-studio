@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { applyGradeCpu, bakeLut, curveAt, decodeInput, LUT_SIZE, mixLab, toCube } from './engines/colorGrading/lut'
 import { computeStats, extractPalette, hexToLab, labToHex, type Triple } from './engines/colorGrading/lab'
 import { colorDistance } from './engines/colorGrading/transport'
-import { INPUTS, newGrade, STOCKS, upgradeGrade, type GradeParams } from './engines/colorGrading/types'
+import { INPUTS, isNeutral, newGrade, STOCKS, upgradeGrade, type GradeParams } from './engines/colorGrading/types'
+import { FILM_LOOKS, filmLookOf } from './engines/colorGrading/films'
 import { coverCrop, refitCrop } from './engine/crop'
 import { makeDoc, makeImage, makePage, makeShape, makeText } from './engine/factory'
 import { magicResize } from './engine/resize'
@@ -211,5 +212,20 @@ describe('mixer warna', () => {
     expect(curveAt([0, 25, 50, 75, 100], 37)).toBeCloseTo(37, 6)
     const v = Array.from({ length: 101 }, (_, i) => curveAt([0, 5, 50, 95, 100], i))
     expect(v.every((x, i) => !i || x >= v[i - 1] - 1e-9)).toBe(true)
+  })
+})
+
+describe('Look Film', () => {
+  it('tiap look punya id dan judul unik, label lengkap, dan benar-benar mengubah warna', () => {
+    expect(new Set(FILM_LOOKS.map((f) => f.id)).size).toBe(FILM_LOOKS.length)
+    expect(new Set(FILM_LOOKS.map((f) => f.title)).size).toBe(FILM_LOOKS.length)
+    for (const f of FILM_LOOKS) {
+      expect(f.dop.length).toBeGreaterThan(3)
+      expect(f.year).toBeGreaterThan(1900)
+      expect(isNeutral(f.config)).toBe(false)
+      expect(filmLookOf(f.config)?.id).toBe(f.id)
+      const lut = bakeLut(f.config.reference!.stats, f.config)
+      expect(lut.every(Number.isFinite)).toBe(true)
+    }
   })
 })

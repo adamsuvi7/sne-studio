@@ -3,12 +3,12 @@ import { NO_FILM, newGrade, ZERO_ADJUST, type FilmParams, type GradeAdjust, type
 
 type AB = [number, number]
 /** Statistik sintetis untuk mood bawaan: distribusi L* normal + tint per zona. */
-function mood(mean: Triple, std: Triple, shadow: AB, highlight: AB): LabStats {
+export function mood(mean: Triple, std: Triple, shadow: AB, highlight: AB): LabStats {
   const cdf = Array.from({ length: 101 }, (_, L) => 1 / (1 + Math.exp((-1.7 * (L - mean[0])) / std[0])))
   const lo = cdf[0], span = cdf[100] - lo
   return { mean, std, cdf: cdf.map((v) => (v - lo) / span), shadow, mid: [mean[1], mean[2]], highlight }
 }
-function preset(id: string, name: string, stats: LabStats, adjust: Partial<GradeAdjust> = {}, film: Partial<FilmParams> = {}, match = 85): GradePreset {
+export function preset(id: string, name: string, stats: LabStats, adjust: Partial<GradeAdjust> = {}, film: Partial<FilmParams> = {}, match = 85): GradePreset {
   const [a, b] = [stats.mean[1], stats.mean[2]]
   const palette = [
     labToHex([14, ...stats.shadow]), labToHex([32, (stats.shadow[0] + a) / 2 - stats.std[1], (stats.shadow[1] + b) / 2 - stats.std[2]]),
