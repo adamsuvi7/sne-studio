@@ -121,7 +121,7 @@ export function GradePanel() {
           ))}
         </div>
         <button type="button" className="link" onClick={() => setAllFilms(!allFilms)}>{allFilms ? 'Tampilkan lebih sedikit' : `Lihat semua ${FILM_LOOKS.length} look film`}</button>
-        {film && <div className="ref-card"><strong>{film.title}</strong><small className="muted">{`${film.year} · Sinematografer ${film.dop}`}</small><span className="muted">{film.note}</span></div>}
+        {film && <div className="ref-card"><small className="muted">{`${film.title} (${film.year}) · Sinematografer ${film.dop}`}</small><span className="muted">{film.note}</span></div>}
       </section>
 
       <section>
