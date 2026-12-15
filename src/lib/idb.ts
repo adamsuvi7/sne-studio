@@ -1,5 +1,5 @@
 export const STORES = ['projects', 'assets', 'templates', 'presets', 'kv'] as const
-type Store = (typeof STORES)[number]
+export type Store = (typeof STORES)[number]
 
 let dbp: Promise<IDBDatabase> | null = null
 function db() {
@@ -20,11 +20,26 @@ async function run<T>(store: Store, mode: IDBTransactionMode, work: (s: IDBObjec
   })
 }
 
+/** Tulis tanpa memberi tahu sinkronisasi cloud: dipakai untuk data yang justru datang dari cloud. */
+export const quiet = {
+  put: (s: Store, value: unknown, key?: string) => run<void>(s, 'readwrite', (o) => o.put(value, key)),
+  del: (s: Store, key: string) => run<void>(s, 'readwrite', (o) => o.delete(key)),
+}
+
+type Listener = (store: Store, key: string) => void
+const listeners = new Set<Listener>()
+/** Dipanggil sesudah setiap perubahan lokal (lihat stores/sync.ts). */
+export function onLocalChange(fn: Listener) {
+  listeners.add(fn)
+  return () => { listeners.delete(fn) }
+}
+const tell = (s: Store, key: string) => listeners.forEach((fn) => { try { fn(s, key) } catch { /* sinkronisasi tidak boleh menggagalkan penyimpanan */ } })
+
 export const idb = {
   get: <T>(s: Store, key: string) => run<T | undefined>(s, 'readonly', (o) => o.get(key)),
   all: <T>(s: Store) => run<T[]>(s, 'readonly', (o) => o.getAll()),
-  put: (s: Store, value: unknown, key?: string) => run<void>(s, 'readwrite', (o) => o.put(value, key)),
-  del: (s: Store, key: string) => run<void>(s, 'readwrite', (o) => o.delete(key)),
+  put: async (s: Store, value: unknown, key?: string): Promise<void> => { await quiet.put(s, value, key); tell(s, key ?? (value as { id: string }).id) },
+  del: async (s: Store, key: string): Promise<void> => { await quiet.del(s, key); tell(s, key) },
 }
 
 /** Foto Galeri dari studio lama (IndexedDB "sne-studio"); hanya dibaca. */
