@@ -1,5 +1,7 @@
 export const uid = () => crypto.randomUUID().slice(0, 13)
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
+/** Layar sempit (HP): sama dengan breakpoint panel di styles.css. */
+export const isNarrow = () => typeof window !== 'undefined' && !!window.matchMedia?.('(max-width: 820px)').matches
 export const round = (v: number, d = 1) => Math.round(v * 10 ** d) / 10 ** d
 export const isTyping = (t: EventTarget | null) =>
   t instanceof HTMLElement && (t.isContentEditable || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || (t.tagName === 'INPUT' && !/^(range|checkbox|color|button)$/.test((t as HTMLInputElement).type)))
