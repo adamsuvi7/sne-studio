@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import { Aperture, Eraser, Focus, RotateCcw, Scissors } from 'lucide-react'
+import { Aperture, Eraser, Focus, RotateCcw, Scissors, WandSparkles } from 'lucide-react'
 import type { ImageObj } from '../../types'
 import { focusAt, needDepth, shootWith } from '../../automate/camera'
 import { toggleBackground } from '../../automate/subject'
@@ -42,11 +42,12 @@ export function PhotoPanel() {
   return (
     <div className="stack">
       <section>
-        <h4>Background</h4>
+        <h4>Background dan objek</h4>
         <div className="row">
           <button type="button" className={`btn grow${o.maskSrc ? ' on' : ''}`} disabled={!!busy} onClick={() => void toggleBackground(o)}><Scissors size={15} />{o.maskSrc ? 'Kembalikan latar' : 'Hapus background'}</button>
           {o.maskSrc && <button type="button" className="btn grow" onClick={() => set({ modal: 'cutout' })}><Eraser size={15} />Rapikan tepi</button>}
         </div>
+        <button type="button" className="btn" disabled={!!busy} onClick={() => { select([o.id]); set({ modal: 'erase' }) }}><WandSparkles size={15} />Hapus objek di foto</button>
         <p className="muted">Diproses di perangkat ini; fotomu tidak dikirim ke mana pun. Pemakaian pertama mengunduh modelnya.</p>
       </section>
       <section>

@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import type { DesignObject } from '../types'
 import type { GradeReference } from '../engines/colorGrading/types'
+import { isNarrow } from '../lib/util'
 
 export type Panel = 'templates' | 'elements' | 'text' | 'uploads' | 'grade' | 'photo' | 'automate' | 'layers' | 'draw' | 'brand' | 'position' | 'effects'
 export type DrawTool = 'pen' | 'marker' | 'highlighter'
@@ -30,7 +31,7 @@ interface UIState {
   styleClip: DesignObject | null
   clip: { objects: DesignObject[]; token: string } | null
   menu: { x: number; y: number } | null
-  modal: 'export' | 'resize' | 'grid' | 'preview' | 'carousel' | 'swipe' | 'cutout' | 'films' | null
+  modal: 'export' | 'resize' | 'grid' | 'preview' | 'carousel' | 'swipe' | 'cutout' | 'erase' | 'films' | null
   /** Pekerjaan latar yang sedang jalan, ditampilkan sebagai status */
   busy: string | null
   /** null = otomatis: hanya tampil pada panorama */
@@ -43,7 +44,7 @@ interface UIState {
 }
 
 export const useUI = create<UIState>((set) => ({
-  pageId: null, sel: [], panel: 'templates',
+  pageId: null, sel: [], panel: isNarrow() ? null : 'templates',
   theme: (typeof document !== 'undefined' && (document.documentElement.dataset.theme as 'dark' | 'light')) || 'dark',
   zoom: 1, pan: { x: 0, y: 0 }, fitMode: true, viewport: { w: 800, h: 600 },
   drawing: false, draw: { tool: 'pen', color: '#0A0A0A', size: 8, smooth: 50 },

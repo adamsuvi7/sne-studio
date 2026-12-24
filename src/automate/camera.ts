@@ -28,13 +28,19 @@ async function autoFocus(depthSrc: string): Promise<number> {
   return Math.round((v[Math.floor(v.length * 0.82)] / 255) * 100)
 }
 
+/** Peta jarak dan grading untuk satu foto dengan lensa ini. `at` = titik fokus (0..1); kosong = autofokus. */
+export async function lensFor(photo: Pick<ImageObj, 'originalSrc' | 'depthSrc' | 'gradeParams'>, lens: Lens, at?: [number, number]): Promise<Pick<ImageObj, 'depthSrc' | 'gradeParams'>> {
+  const src = photo.originalSrc!, depthSrc = lens.camera.bokeh ? await depthFor(src) : photo.depthSrc
+  const focus = depthSrc ? await (at ? focusAt(depthSrc, ...at) : autoFocus(depthSrc)) : 80
+  return { depthSrc, gradeParams: withLens(photo.gradeParams, lens, focus, await statsFor(src, photo.gradeParams?.input)) }
+}
+
 /** Ubah foto biasa menjadi hasil lensa pilihan. Foto yang sama di halaman lain tidak ikut berubah. */
 export const shootWith = (photos: ImageObj[], lens: Lens) => withBusy('Menyiapkan kamera', async () => {
   for (const photo of photos) {
-    const src = photo.originalSrc!, depthSrc = lens.camera.bokeh ? await depthFor(src) : photo.depthSrc
-    const focus = depthSrc ? await autoFocus(depthSrc) : 80, stats = await statsFor(src, photo.gradeParams?.input)
+    const patch = await lensFor(photo, lens)
     useDoc.getState().edit((d) => {
-      for (const p of d.pages) for (const o of p.objects) if (o.id === photo.id && o.type === 'image' && o.originalSrc === src) { o.depthSrc = depthSrc; o.gradeParams = withLens(o.gradeParams, lens, focus, stats) }
+      for (const p of d.pages) for (const o of p.objects) if (o.id === photo.id && o.type === 'image' && o.originalSrc === photo.originalSrc) Object.assign(o, patch)
     })
   }
   useUI.getState().notify(`${lens.name} dipasang. Ketuk foto kecil di panel untuk memindahkan fokus.`)

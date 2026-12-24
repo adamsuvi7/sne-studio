@@ -4,6 +4,7 @@ import type { DesignDoc } from './types'
 import { Editor } from './components/Editor'
 import { Home } from './components/Home'
 import { idb } from './lib/idb'
+import { viaMcp } from './mcp/bridge'
 import { switchMode } from './stores/actions'
 import { useAssets } from './stores/assetStore'
 import { useDoc } from './stores/documentStore'
@@ -24,6 +25,7 @@ export function App() {
   const ready = useAssets((s) => s.ready), hasDoc = useDoc((s) => !!s.doc)
   useEffect(() => {
     void useAssets.getState().load().then(async () => {
+      if (viaMcp()) void import('./mcp/studio').then((m) => m.start())
       const id = /^#\/p\/([\w-]+)$/.exec(location.hash)?.[1]
       if (!id || useDoc.getState().doc) return
       const doc = await idb.get<DesignDoc>('projects', id).catch(() => undefined)

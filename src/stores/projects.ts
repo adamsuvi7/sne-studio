@@ -1,5 +1,6 @@
 import type { DesignDoc } from '../types'
 import { idb } from '../lib/idb'
+import { isNarrow } from '../lib/util'
 import { thumbnail } from '../export/render'
 import { useDoc } from './documentStore'
 import { useUI } from './uiStore'
@@ -44,7 +45,8 @@ export function startAutosave() {
 }
 
 export function openDoc(doc: DesignDoc, isNew = false) {
-  useUI.getState().set({ pageId: doc.pages[0].id, sel: [], editingText: null, cropping: null, modal: null, menu: null, split: null, pickRefFor: null, drawing: false, fitMode: true })
+  // Panel dari proyek sebelumnya jangan menutupi proyek yang baru dibuka di HP.
+  useUI.getState().set({ pageId: doc.pages[0].id, sel: [], editingText: null, cropping: null, modal: null, menu: null, split: null, pickRefFor: null, drawing: false, fitMode: true, ...(isNarrow() ? { panel: null } : {}) })
   useDoc.getState().open(doc)
   if (isNew) { useDoc.getState().setSave('dirty'); void saveNow() }
   history.replaceState(null, '', `#/p/${doc.id}`)

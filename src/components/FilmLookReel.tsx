@@ -69,7 +69,7 @@ export function FilmLookReel() {
   const frames = useRef<(Frame | null)[]>(Array(total).fill(null))
   const cv = useRef<HTMLCanvasElement>(null)
   // Status animasi disimpan di ref supaya loop gambar tidak bergantung pada render React
-  const anim = useRef({ at: 0, prev: 0, t0: performance.now(), playing: true, holding: false, rec: null as MediaRecorder | null })
+  const anim = useRef({ at: 0, prev: 0, t0: 0, playing: true, holding: false, rec: null as MediaRecorder | null })
   const crop = target?.crop ?? { x: 0, y: 0, w: 1, h: 1 }
 
   const go = (i: number) => {
@@ -117,6 +117,7 @@ export function FilmLookReel() {
   // Loop gambar: peralihan halus, label, dan maju otomatis
   useEffect(() => {
     let raf = 0
+    anim.current.t0 = performance.now()
     const tick = (now: number) => {
       raf = requestAnimationFrame(tick)
       const c = cv.current, a = anim.current
@@ -181,14 +182,14 @@ export function FilmLookReel() {
           ref={cv} className="reel-canvas" aria-label={f ? `${f.title}, ${f.year}, ${f.dop}` : 'Foto asli'}
           onPointerDown={() => { hold(true); window.addEventListener('pointerup', () => hold(false), { once: true }) }}
         />
-        {!frames.current[0] && <span className="muted reel-wait">Menyiapkan foto...</span>}
+        {!ready && <span className="muted reel-wait">Menyiapkan foto...</span>}
       </div>
       <p className="muted reel-note">{recording ? `Merekam... video ${seconds} detik akan terunduh otomatis.` : f ? f.note : 'Foto asli. Tahan foto untuk membandingkan dengan look mana pun.'}</p>
       {!allReady && <p className="muted reel-note">Menyiapkan look {Math.max(0, ready - 1)} dari {FILM_LOOKS.length}...</p>}
       <div className="row">
         <button type="button" className="icon-btn" aria-label="Look sebelumnya" disabled={recording} onClick={() => go(at - 1)}><ChevronLeft size={18} /></button>
         <button type="button" className="icon-btn" aria-label={playing ? 'Jeda' : 'Putar'} disabled={recording} onClick={toggle}>{playing ? <Pause size={16} /> : <Play size={16} />}</button>
-        <button type="button" className="icon-btn" aria-label="Look berikutnya" disabled={recording || !frames.current[(at + 1) % total]} onClick={() => go(at + 1)}><ChevronRight size={18} /></button>
+        <button type="button" className="icon-btn" aria-label="Look berikutnya" disabled={recording || (at + 1) % total >= ready} onClick={() => go(at + 1)}><ChevronRight size={18} /></button>
         <span className="grow muted reel-count">{at === 0 ? 'Asli' : `${at} / ${FILM_LOOKS.length}`}</span>
         <button type="button" className="btn primary" disabled={!f || recording} onClick={apply}><Check size={15} />Pakai look ini</button>
       </div>
