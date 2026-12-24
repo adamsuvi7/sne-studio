@@ -1,7 +1,7 @@
 import {
   AmbientLight, AnimationMixer, BackSide, Box3, BoxGeometry, BufferGeometry, CanvasTexture, CapsuleGeometry, CatmullRomCurve3, CircleGeometry, Color, ConeGeometry, CustomBlending, CylinderGeometry, DirectionalLight, DoubleSide, ExtrudeGeometry,
   Fog, Group, HalfFloatType, InstancedMesh, LatheGeometry, LinearFilter, Material, Matrix4, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshToonMaterial, NeutralToneMapping, Object3D, OctahedronGeometry, OneFactor, OrthographicCamera, PCFShadowMap, PMREMGenerator, PerspectiveCamera,
-  PlaneGeometry, PointLight, Quaternion, Raycaster, RepeatWrapping, Scene as World, ShaderMaterial, ShadowMaterial, Shape, SphereGeometry, SpotLight, SRGBColorSpace, Texture, TextureLoader, TorusGeometry, TorusKnotGeometry, TubeGeometry, Vector2, Vector3, WebGLRenderTarget, WebGLRenderer, type AnimationClip, type Light as ThreeLight,
+  PlaneGeometry, PointLight, Quaternion, Raycaster, RepeatWrapping, Scene as World, ShaderMaterial, ShadowMaterial, Shape, SphereGeometry, SplineCurve, SpotLight, SRGBColorSpace, Texture, TextureLoader, TorusGeometry, TorusKnotGeometry, TubeGeometry, Vector2, Vector3, WebGLRenderTarget, WebGLRenderer, type AnimationClip, type Light as ThreeLight,
 } from 'three'
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
@@ -75,6 +75,7 @@ function shapeOf(o: Obj): BufferGeometry {
     case 'torus': return new TorusGeometry(r, o.tube, 32, 96)
     case 'knot': return new TorusKnotGeometry(r, o.tube, 240, 32)
     case 'ring': return puffy((() => { const s = new Shape(); s.absarc(0, 0, r, 0, Math.PI * 2); const h = new Shape(); h.absarc(0, 0, Math.max(0.01, r - o.tube), 0, Math.PI * 2, true); s.holes.push(h); return s })(), Math.min(o.depth, 0.2))
+    case 'lathe': return new LatheGeometry(new SplineCurve(o.path.map(([a, b]) => new Vector2(Math.max(0, a), b))).getPoints(o.path.length * 8), 64)
     case 'gem': return new LatheGeometry([[0, -0.95], [0.98, 0.12], [0.98, 0.18], [0.6, 0.52], [0, 0.52]].map(([a, b]) => new Vector2(a * r, b * r)), 8).toNonIndexed()
     case 'star': return puffy(star(o.points, r), Math.min(o.depth, r * 0.6))
     case 'heart': return puffy(heart(r), Math.min(o.depth, r * 0.7))
@@ -327,11 +328,12 @@ function environment(kind: Scene['world']['env'], gl: WebGLRenderer): Texture | 
   if (kind === 'studio') { panel('#FFFFFF', 9, 0, 9, 1, 9, 6); panel('#FFF3E2', 7, 9, 2.5, 4, 2.4, 9); panel('#E4EEFF', 5, -9, 2, 3, 2, 9); panel('#FFFFFF', 5, 2, 7, -8, 7, 1.4); panel('#FFFFFF', 4.5, -2.5, 4.5, 9, 9, 2.6); panel('#FFFFFF', 1.5, 1.5, 0.4, 10, 11, 2.2); panel('#FFFFFF', 2.2, 4, -3.5, 9, 5, 1.4) } else if (kind === 'soft') { panel('#FFFFFF', 5, 6, 8, 4, 8, 8); panel('#EAF1FF', 2.5, -9, 3, 2, 5, 10) } else if (kind === 'sunset') { panel('#FFB070', 14, 9, 1.5, -5, 5, 3); panel('#7C8CFF', 2, -8, 7, 4, 8, 6) } else { panel('#4D7CFF', 9, -8, 5, 3, 3, 9); panel('#FF3DA5', 7, 8, 2, 4, 2, 8); panel('#FFFFFF', 3, 0, 10, 0, 5, 2) }
   return gen.fromScene(w, 0.04).texture
 }
+const isSoft = (l: Light) => l.type === 'sky' || (l.shadow && l.soft > 0)
 function lamp(l: Light): ThreeLight {
   let out: DirectionalLight | SpotLight | PointLight
-  if (l.type === 'sun') { out = new DirectionalLight(l.color, l.intensity); out.shadow.camera = new OrthographicCamera(-8, 8, 8, -8, 0.5, 60) } else if (l.type === 'spot') { out = new SpotLight(l.color, l.intensity * 32, 0, l.angle * RAD, 0.7) } else out = new PointLight(l.color, l.intensity * 12)
+  if (l.type === 'sky') { out = new DirectionalLight(l.color, l.intensity * 2); out.shadow.camera = new OrthographicCamera(-6, 6, 6, -6, 0.5, 40) } else if (l.type === 'sun') { out = new DirectionalLight(l.color, l.intensity); out.shadow.camera = new OrthographicCamera(-8, 8, 8, -8, 0.5, 60) } else if (l.type === 'spot') { out = new SpotLight(l.color, l.intensity * 32, 0, l.angle * RAD, 0.7) } else out = new PointLight(l.color, l.intensity * 12)
   out.position.set(...l.pos)
-  if (l.shadow) { out.castShadow = true; out.shadow.mapSize.set(2048, 2048); out.shadow.radius = 6; out.shadow.bias = -0.0004; out.shadow.normalBias = 0.02 }
+  if (l.shadow || l.type === 'sky') { out.castShadow = true; out.shadow.mapSize.setScalar(l.type === 'sky' ? 1024 : 2048); out.shadow.radius = 6; out.shadow.bias = -0.0004; out.shadow.normalBias = 0.02 }
   return out
 }
 
@@ -357,6 +359,8 @@ export class Stage {
   private readonly camera = new PerspectiveCamera(35, 1, 0.05, 500)
   private nodes = new Map<string, Node>()
   private scene!: Scene
+  private floor: Mesh | null = null
+  private lamps: { l: Light; x: ThreeLight }[] = []
   private rt!: WebGLRenderTarget
   private sum!: WebGLRenderTarget
   private composer!: EffectComposer
@@ -389,7 +393,8 @@ export class Stage {
     w.environment = environment(scene.world.env, this.gl)
     w.environmentIntensity = scene.world.strength
     w.add(new AmbientLight('#FFFFFF', scene.world.env === 'none' ? 0.35 : 0.08))
-    for (const l of scene.lights) { const x = lamp(l); w.add(x); if (x instanceof DirectionalLight || x instanceof SpotLight) { x.target.position.set(...l.look); w.add(x.target) } }
+    this.lamps = scene.lights.map((l) => ({ l, x: lamp(l) }))
+    for (const { l, x } of this.lamps) { w.add(x); if (x instanceof DirectionalLight || x instanceof SpotLight) { x.target.position.set(...l.look); w.add(x.target) } }
     if (scene.floor.mode !== 'none') {
       const { mode, color, y } = scene.floor, m = mode === 'shadow' ? new ShadowMaterial({ opacity: 0.38 }) : new MeshPhysicalMaterial({ color, roughness: mode === 'glossy' ? 0.34 : 0.95, metalness: mode === 'glossy' ? 0.3 : 0, clearcoat: 0 })
       if (m instanceof MeshPhysicalMaterial) { m.envMap = w.environment; m.envMapIntensity = scene.world.strength * 0.22 } // pantulan penuh menyilaukan
@@ -399,7 +404,7 @@ export class Stage {
         x.vertexShader = `varying vec2 far;\n${x.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\nfar = position.xy;')
         x.fragmentShader = `varying vec2 far;\n${x.fragmentShader}`.replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a *= 1. - smoothstep(3., 13., length(far));').replace('gl_FragColor = vec4( color, opacity * ( 1.0 - getShadowMask() ) );', 'gl_FragColor = vec4( color, opacity * ( 1.0 - getShadowMask() ) * ( 1. - smoothstep(3., 13., length(far)) ) );')
       }
-      const f = new Mesh(new CircleGeometry(16, 96), m); f.renderOrder = -1; f.rotation.x = -Math.PI / 2; f.position.y = y; f.receiveShadow = true; w.add(f)
+      const f = new Mesh(new CircleGeometry(16, 96), m); f.renderOrder = -1; f.rotation.x = -Math.PI / 2; f.position.y = y; f.receiveShadow = true; w.add(f); this.floor = f
     }
     this.gl.toneMappingExposure = scene.world.exposure
   }
@@ -430,7 +435,9 @@ export class Stage {
       const at = samples > 1 ? t + ((i + 0.5) / samples - 0.5) * shutter : t
       if (samples > 1) { const { width: w, height: h } = this.rt; this.camera.setViewOffset(w, h, hash(i + 1) - 0.5, hash(i + 99) - 0.5, w, h) } else this.camera.clearViewOffset()
       this.place(Math.max(0, Math.min(s.duration, at)), samples > 1 ? disc((i * 7) % samples, samples) : [0, 0])
-      gl.shadowMap.autoUpdate = i === 0 // bayangan cukup sekali per bingkai
+      // Bayangan cukup sekali per bingkai, kecuali lampunya lebar: tiap potret menyinari dari titik lain, jumlahnya menjadi bayangan lembut
+      gl.shadowMap.autoUpdate = i === 0 || this.lamps.some(({ l, x }) => x.visible && isSoft(l))
+      for (const { l, x } of this.lamps) if (isSoft(l)) { if (samples > 1) this.spread(l, x, i, samples); else x.position.set(...l.pos) }
       gl.setRenderTarget(this.rt); gl.clear(); gl.render(this.world, this.camera)
       quad.uniforms.map.value = this.rt.texture; quad.uniforms.k.value = 1 / samples
       gl.setRenderTarget(this.sum)
@@ -445,13 +452,22 @@ export class Stage {
     this.composer.render()
   }
 
+  private spread(l: Light, x: ThreeLight, i: number, n: number) {
+    const [a, b] = disc(i, n)
+    if (l.type !== 'sky') { x.position.set(l.pos[0] + a * l.soft, l.pos[1] + b * l.soft, l.pos[2]); return }
+    const axis = v3.set(...l.pos).sub(new Vector3(...l.look)), far = axis.length(), up = 1 - a * a - b * b // sebaran rata di setengah bola
+    x.position.set(a * Math.sqrt(1 + up), b * Math.sqrt(1 + up), up).applyQuaternion(new Quaternion().setFromUnitVectors(new Vector3(0, 0, 1), axis.normalize())).multiplyScalar(far).add(new Vector3(...l.look))
+  }
+
   private place(t: number, lens: [number, number]) {
     const s = this.scene, c = s.camera, cam = this.camera
+    for (const { l, x } of this.lamps) x.visible = t >= l.from && t < l.to
     for (const n of this.nodes.values()) pose(n, t, s.duration)
     let pos: Vec3 = [0, 0.6, 8], look: Vec3 = [0, 0, 0]
     if (c.orbit) { const { center: o, radius, height, from, to } = c.orbit, a = (from + (to - from) * ease('inOut', t / s.duration)) * RAD; pos = [o[0] + Math.sin(a) * radius, o[1] + height, o[2] + Math.cos(a) * radius]; look = o }
     pos = track(c.keys, (k) => k.pos, pos, t); look = track(c.keys, (k) => k.look, look, t)
     if (c.shake) { const k = c.shake / 100, w = (f: number, n: number) => Math.sin(t * f + n) * 0.6 + Math.sin(t * f * 2.3 + n * 7) * 0.4; pos = [pos[0] + w(1.7, 1) * 0.1 * k, pos[1] + w(1.3, 4) * 0.08 * k, pos[2]]; look = [look[0] + w(1.9, 9) * 0.06 * k, look[1] + w(1.5, 2) * 0.05 * k, look[2]] }
+    if (this.floor) this.floor.position.set(look[0], s.floor.y, look[2]) // lantai polos ikut kamera, jadi adegan boleh berpindah jauh
     cam.fov = track(c.keys, (k) => k.fov, c.fov, t); cam.aspect = this.rt.width / this.rt.height
     cam.position.set(...pos); cam.up.set(0, 1, 0); cam.lookAt(...look); cam.rotateZ(track(c.keys, (k) => k.roll, 0, t) * RAD)
     cam.updateProjectionMatrix(); cam.updateMatrixWorld()
@@ -477,6 +493,7 @@ export class Stage {
   }
 
   private clear() {
+    this.floor = null; this.lamps = []
     for (const n of this.nodes.values()) n.free?.()
     this.world.traverse((o) => { const m = o as Mesh; m.geometry?.dispose(); for (const x of mats(o)) { (x as MeshBasicMaterial).map?.dispose(); x.dispose() } })
     this.world.environment?.dispose()
