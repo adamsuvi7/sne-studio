@@ -31,7 +31,7 @@ interface UIState {
   styleClip: DesignObject | null
   clip: { objects: DesignObject[]; token: string } | null
   menu: { x: number; y: number } | null
-  modal: 'export' | 'resize' | 'grid' | 'preview' | 'carousel' | 'swipe' | 'cutout' | 'films' | null
+  modal: 'export' | 'resize' | 'grid' | 'preview' | 'carousel' | 'swipe' | 'cutout' | 'erase' | 'films' | null
   /** Pekerjaan latar yang sedang jalan, ditampilkan sebagai status */
   busy: string | null
   /** null = otomatis: hanya tampil pada panorama */

@@ -124,7 +124,7 @@ export function Editor() {
       {modal === 'preview' && <Preview />}
       {modal === 'carousel' && <CarouselDialog />}
       {modal === 'swipe' && <SwipePreview />}
-      {modal === 'cutout' && <CutoutEditor />}
+      {(modal === 'cutout' || modal === 'erase') && <CutoutEditor object={modal === 'erase'} />}
       {modal === 'films' && <FilmLookReel />}
     </div>
   )

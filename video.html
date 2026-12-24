@@ -91,9 +91,9 @@
 
     .vpanel { background: var(--surface); min-height: 0; display: flex; flex-direction: column; }
     .vpanel-scroll { overflow-y: auto; min-height: 0; flex: 1; }
-    .vtabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(40px, 1fr); flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; gap: 2px; }
+    .vtabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; gap: 2px; }
     .vtabs::-webkit-scrollbar { display: none; }
-    .vtab { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 10.5px; font-weight: 600; color: var(--ink-secondary); padding: 7px 2px 6px; border-radius: 10px; white-space: nowrap; }
+    .vtab { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 10px; font-weight: 600; color: var(--ink-secondary); padding: 7px 3px 6px; border-radius: 10px; white-space: nowrap; }
     .vtab svg { width: 21px; height: 21px; }
     .vtab:hover { background: var(--surface-low); color: var(--ink); }
     .vtab.active { background: var(--primary-light); color: var(--primary); }
@@ -259,6 +259,7 @@
           <a href="/" data-mode="design" title="Design Canvas"><svg fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M22 6H2M22 18H2M6 2v20M18 2v20"/></svg><span>Design Canvas</span></a>
           <a href="/" data-mode="carousel" title="Seamless Carousel"><svg fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2 7v10M6 5v14"/><rect width="12" height="18" x="10" y="3" rx="2"/></svg><span>Seamless Carousel</span></a>
           <a aria-current="page" title="Cravto Video"><svg fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.500-4c1.1-.3 2.2.3 2.5 1.300ZM6.200 5.300l3.100 3.900M12.400 3.400l3.100 4M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg><span>Cravto Video</span></a>
+          <a href="/motion.html" title="Cravto 3D"><svg fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg><span>Cravto 3D</span></a>
         </nav>
         <script>
           // Kembali ke proyek yang tadi dibuka, di mode yang dipilih (dibaca src/App.tsx)
@@ -289,6 +290,7 @@
           <nav id="vTabs" class="vtabs" role="tablist">
             <button type="button" class="vtab active" data-vtab="media" role="tab"><svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path stroke-linecap="round" stroke-linejoin="round" d="M4 15l4-4 4 4 3-3 5 5"/><circle cx="15.5" cy="9" r="1.3"/></svg><span>Media</span></button>
             <button type="button" class="vtab" data-vtab="tpl" role="tab"><svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path stroke-linecap="round" d="M7 8h10M9 12h6M8 16h8"/></svg><span>Template</span></button>
+            <button type="button" class="vtab" data-vtab="ref" role="tab"><svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 5h10v14H4zM18 8v8M21 10v4M8 9l3.5 3L8 15z"/></svg><span>Referensi</span></button>
             <button type="button" class="vtab" data-vtab="audio" role="tab"><svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg><span>Audio</span></button>
             <button type="button" class="vtab" data-vtab="text" role="tab"><svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" d="M5 6V4h14v2M12 4v16M9 20h6"/></svg><span>Teks</span></button>
             <button type="button" class="vtab" data-vtab="fx" role="tab"><svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m12 3 2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z"/></svg><span>Efek</span></button>
@@ -311,6 +313,17 @@
           </section>
 
           <!-- TEKS -->
+<section data-vpane="ref" class="space-y-3 hidden">
+            <p class="text-[11px] text-[var(--ink-muted)] leading-relaxed">Pilih video yang gayanya kamu suka. Cravto membaca panjang tiap potongan, peralihan, gerak kamera, ketukan musik, dan warnanya, lalu menyusun klipmu dengan gaya yang sama. Diproses di perangkat ini.</p>
+            <button type="button" id="vRefPick" class="sne-btn-primary w-full py-2.5 text-xs">Pilih Video Referensi</button>
+            <div id="vRefInfo" class="sne-panel-low p-3 text-[11px] leading-relaxed hidden"></div>
+            <label class="flex items-center gap-2 text-xs"><input type="checkbox" id="vRefColor" checked class="accent-[var(--primary)] w-4 h-4" /> Tiru warnanya</label>
+            <label class="flex items-center gap-2 text-xs"><input type="checkbox" id="vRefMove" checked class="accent-[var(--primary)] w-4 h-4" /> Tiru gerak kamera dan peralihan</label>
+            <label class="flex items-center gap-2 text-xs"><input type="checkbox" id="vRefMusic" class="accent-[var(--primary)] w-4 h-4" /> Pakai suara referensi (pastikan kamu punya izinnya)</label>
+            <button type="button" id="vRefBuild" class="sne-btn-secondary w-full py-2.5 text-xs" disabled>Susun Klipku Seperti Ini</button>
+            <p class="text-[11px] text-[var(--ink-muted)]">Impor video dan fotomu dulu di tab Media. Timeline sekarang akan diganti; Ctrl+Z mengembalikannya.</p>
+          </section>
+
           <section data-vpane="tpl" class="space-y-3 hidden">
             <p class="text-[11px] text-[var(--ink-muted)] leading-relaxed">Tipografi Studio Foto + model khusus video. Ketuk untuk menambah di posisi playhead — template sebelumnya tetap ada. Setiap teks bisa diseret, diperbesar, dan diedit sendiri.</p>
             <div id="vTplCats" class="vchips"></div>
@@ -551,14 +564,15 @@
   <div class="vdrop">Lepas file untuk mengimpor</div>
   <div id="vToast" role="status" aria-live="polite"></div>
 
-  <script src="photo-import.js"></script>
-  <script src="fonts-extra.js"></script>
-  <script src="video-templates-data.js"></script>
-  <script src="video-typo.js"></script>
-  <script src="video-convert.js"></script>
-  <script src="video-decode.js"></script>
-  <script src="video-editor.js"></script>
-  <script src="video-export.js"></script>
-  <script src="video-captions.js"></script>
+  <script src="/photo-import.js"></script>
+  <script src="/fonts-extra.js"></script>
+  <script src="/video-templates-data.js"></script>
+  <script src="/video-typo.js"></script>
+  <script src="/video-convert.js"></script>
+  <script src="/video-decode.js"></script>
+  <script src="/video-editor.js"></script>
+  <script src="/video-export.js"></script>
+  <script src="/video-captions.js"></script>
+  <script type="module" src="/src/video/kit.ts"></script>
 </body>
 </html>

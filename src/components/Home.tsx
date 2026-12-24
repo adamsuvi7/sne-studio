@@ -44,7 +44,7 @@ export function Home() {
     <div className="home">
       <header className="home-bar">
         <span className="brand"><Logo size={26} /><span>Cravto Studio</span></span>
-        <nav><a href="/video.html">Cravto Video</a><a href="/classic.html">Studio Story klasik</a><ThemeButton /></nav>
+        <nav><a href="/video.html">Cravto Video</a><a href="/motion.html">Cravto 3D</a><a href="/classic.html">Studio Story klasik</a><ThemeButton /></nav>
       </header>
       <main>
         <section>

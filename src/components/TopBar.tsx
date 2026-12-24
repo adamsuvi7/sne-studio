@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, ChevronDown, Clapperboard, CloudAlert, Copy, Download, FileDown, FileUp, Frame, GalleryHorizontalEnd, House, LoaderCircle, Moon, Play, Plus, Redo2, Save, Scaling, Sun, Undo2 } from 'lucide-react'
+import { Box, Check, ChevronDown, Clapperboard, CloudAlert, Copy, Download, FileDown, FileUp, Frame, GalleryHorizontalEnd, House, LoaderCircle, Moon, Play, Plus, Redo2, Save, Scaling, Sun, Undo2 } from 'lucide-react'
 import { clonePage, makeDoc } from '../engine/factory'
 import { switchMode } from '../stores/actions'
 import { packProject, unpackProject } from '../export/project'
@@ -61,6 +61,7 @@ function ModeSwitcher() {
       <button type="button" aria-pressed={!carousel} className={carousel ? '' : 'on'} title="Design Canvas" onClick={() => switchMode('design')}><Frame size={15} /><span>Design Canvas</span></button>
       <button type="button" aria-pressed={carousel} className={carousel ? 'on' : ''} title="Seamless Carousel" onClick={() => switchMode('carousel')}><GalleryHorizontalEnd size={15} /><span>Seamless Carousel</span></button>
       <button type="button" aria-pressed={false} title="Cravto Video" onClick={openVideo}><Clapperboard size={15} /><span>Cravto Video</span></button>
+      <button type="button" aria-pressed={false} title="Cravto 3D" onClick={() => void saveNow().then(() => { location.href = '/motion.html' })}><Box size={15} /><span>Cravto 3D</span></button>
     </div>
   )
 }

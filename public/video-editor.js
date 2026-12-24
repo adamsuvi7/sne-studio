@@ -937,8 +937,30 @@
 
   const boundsOf = new WeakMap(); // klip -> {cx, cy, w, h, r} dalam piksel kanvas pratinjau
 
-  function drawVisual(ctx, c, t, W, H, main) {
-    const so = sourceOf(c);
+  // Kunci gerak (c.keys): nilai x/y/scale/rot/opacity klip berubah menurut waktu; t kunci dihitung dari awal klip.
+  const KEYED = ["x", "y", "scale", "rot", "opacity"];
+  const KEY_EASE = { linear: (p) => p, in: (p) => p * p * p, out: easeOut, inOut: easeInOut };
+  function withKeys(c, t, draw) {
+    if (!c.keys || !c.keys.length) return draw();
+    const local = t - c.start, keep = {};
+    KEYED.forEach((k) => {
+      if (c.kb && c[k] !== c.kb[k]) return; // sedang diubah pengguna
+      const ks = c.keys.filter((q) => q[k] !== undefined);
+      if (!ks.length) return;
+      keep[k] = c[k];
+      const i = ks.findIndex((q) => q.t > local);
+      if (i === 0) c[k] = ks[0][k];
+      else if (i < 0) c[k] = ks[ks.length - 1][k];
+      else { const a = ks[i - 1], b = ks[i]; c[k] = lerp(a[k], b[k], (KEY_EASE[b.ease] || easeInOut)(clamp((local - a.t) / Math.max(1e-6, b.t - a.t), 0, 1))); }
+    });
+    try { draw(); } finally { Object.assign(c, keep); }
+  }
+  // CopyCat Grade untuk klip (src/video/kit.ts); belum siap = gambar apa adanya
+  const graded = (c, so, t) => (so && c.grade && window.CravtoKit && CravtoKit.paint(P, c, so, t)) || so;
+
+  const drawVisual = (ctx, c, t, W, H, main) => withKeys(c, t, () => drawVisualNow(ctx, c, t, W, H, main));
+  function drawVisualNow(ctx, c, t, W, H, main) {
+    const so = graded(c, sourceOf(c), t);
     if (!so) return;
     const k = W / P.w;
     const an = animState(c, t);
@@ -1134,7 +1156,8 @@
     ctx.restore();
     if (inPreview) layerHits.set(c, hits);
   }
-  function drawText(ctx, c, t, W, H) {
+  const drawText = (ctx, c, t, W, H) => withKeys(c, t, () => drawTextNow(ctx, c, t, W, H));
+  function drawTextNow(ctx, c, t, W, H) {
     if (c.layers) return drawTypoClip(ctx, c, t, W, H);
     if (!c.text) return;
     loadFont(c.font);
@@ -1841,6 +1864,7 @@
     else r.in = c.in + leftDur * c.speed;
     c.dur = leftDur;
     r.trans = "none"; r.animIn = "none"; r.fadeIn = 0;
+    if (r.keys) r.keys.forEach((q) => { q.t -= leftDur; }); // waktu kunci dihitung dari awal klip
     c.animOut = "none"; c.fadeOut = 0;
     P.clips.push(r);
     return r;
@@ -1943,6 +1967,21 @@
     c.dur = Math.max(MIN_DUR, window / s);
     normalize();
   }
+  // Simpan posisi, skala, putaran, dan kepekatan yang tampil sekarang sebagai kunci di playhead
+  function addKey(c) {
+    const local = Math.round(clamp(T - c.start, 0, c.dur) * 100) / 100, now = {};
+    withKeys(c, T, () => KEYED.forEach((k) => { now[k] = c[k]; }));
+    c.keys = (c.keys || []).filter((q) => Math.abs(q.t - local) > 0.04).concat({ t: local, ...now, ease: "inOut" }).sort((a, b) => a.t - b.t);
+    c.kb = Object.fromEntries(KEYED.map((k) => [k, c[k]]));
+  }
+  // Klip berkunci yang baru digeser atau dibesarkan: perubahannya menjadi kunci di playhead
+  function keysFromEdits() {
+    P.clips.forEach((c) => {
+      if (!c.keys || !c.keys.length) return;
+      if (!c.kb) c.kb = Object.fromEntries(KEYED.map((k) => [k, c[k]]));
+      if (c.id === selId && KEYED.some((k) => c[k] !== c.kb[k])) addKey(c);
+    });
+  }
   function addMarker(t = T) {
     if (P.markers.some((m) => Math.abs(m - t) < 0.05)) return;
     P.markers.push(Math.round(t * 1000) / 1000);
@@ -2035,6 +2074,7 @@
   // 9. RIWAYAT & PENYIMPANAN OTOMATIS
   // ======================================================================
   function commit() {
+    keysFromEdits();
     normalize();
     const snap = JSON.stringify(P);
     if (history[hIdx] !== snap) {
@@ -3032,6 +3072,12 @@
         ${c.animOut !== "none" ? slider("animOutDur", "Durasi keluar", 0.1, Math.max(0.2, Math.min(5, c.dur)), 0.05, "sec", c) : ""}
         <div class="text-[11px] font-semibold text-[var(--ink-secondary)] pt-1">Berulang</div>${chips("loop", ANIM_LOOP, c.loop)}`, openSecs.has("anim"), "anim");
     }
+    if (isVisual(c) && window.CravtoKit) h += sec("CopyCat Grade <span class='vpro'>PRO</span>", CravtoKit.panel(P, c), openSecs.has("grade"), "grade");
+    if (c.type !== "audio") {
+      const n = (c.keys || []).length;
+      h += sec("Kunci Gerak <span class='vpro'>PRO</span>", `<p class="text-[11px] text-[var(--ink-muted)]">Simpan satu kunci, geser playhead, lalu ubah posisi atau skala klip: kunci berikutnya tersimpan sendiri.</p>
+        <div class="grid grid-cols-2 gap-1.5"><button type="button" class="sne-btn-secondary py-1.5 text-[11px]" data-act="key">Simpan kunci di sini</button><button type="button" class="sne-btn-secondary py-1.5 text-[11px]" data-act="nokeys" ${n ? "" : "disabled"}>Hapus ${n} kunci</button></div>`, openSecs.has("kunci"), "kunci");
+    }
     if (isMain(c) && mainClips().indexOf(c) > 0) {
       h += sec("Transisi Masuk", `${chips("trans", TRANSITIONS, c.trans)}${c.trans !== "none" ? slider("transDur", "Durasi", 0.2, 2, 0.05, "sec", c) : ""}`, openSecs.has("trans"), "trans");
     }
@@ -3082,7 +3128,7 @@
   let inspTab = "";
   function tabify(box, c) {
     const base = c.type === "text" ? (c.layers ? "Grup" : "Posisi") : c.type === "image" ? "Foto" : "Video";
-    const MAP = { tlayer: "Teks", teffect: "Efek", teks: "Teks", garis: "Teks", latar: "Teks", karaoke: "Teks", dasar: base, chroma: base, audio: "Audio", speed: "Kecepatan", anim: "Animasi", trans: "Animasi", adj: "Warna", look: "Warna", dur: "Durasi" };
+    const MAP = { tlayer: "Teks", teffect: "Efek", teks: "Teks", garis: "Teks", latar: "Teks", karaoke: "Teks", dasar: base, chroma: base, audio: "Audio", speed: "Kecepatan", grade: "Warna", kunci: "Animasi", anim: "Animasi", trans: "Animasi", adj: "Warna", look: "Warna", dur: "Durasi" };
     const secs = [...box.querySelectorAll("details.vsec[data-sec]")];
     const groups = [];
     secs.forEach((d) => { const g = MAP[d.dataset.sec] || "Lainnya"; d.dataset.tab = g; if (!groups.includes(g)) groups.push(g); });
@@ -3207,6 +3253,8 @@
       case "freeze": return doFreeze();
       case "extract": return extractAudio();
       case "beats": return autoBeats();
+      case "key": addKey(c); commit(); return showToast(`${c.keys.length} kunci. Geser playhead, lalu ubah posisi atau skala klip.`);
+      case "nokeys": delete c.keys; delete c.kb; return commit();
       case "center": c.x = 0.5; c.y = 0.5; c.rot = 0; return commit();
       case "resetAdj": c.adj = { bright: 0, contrast: 0, sat: 0, temp: 0, tint: 0, hue: 0, blur: 0, vignette: 0, grain: 0 }; return commit();
       case "tabFilter": return openLeftTab("filter");
@@ -3330,12 +3378,15 @@
     get project() { return P; },
     media, duration: projectDur, renderFrame, prepareFrame, beginFastExport, endFastExport, renderAudio, pause, play, setT, showToast,
     startRealtime, stopRealtime, addTemplate, get layerSel() { return layerSel; }, audioCtx: () => audioCtx(), masterNode: () => master,
-    addCaptions, setAspect, fontsReady: () => Promise.all(P.clips.filter((c) => c.type === "text").flatMap((c) => (c.layers ? c.layers.map((l) => l.fontFamily) : [c.font])).map((f) => loadFont(f))).then(() => document.fonts && document.fonts.ready), TEXT_STYLES, ASPECTS, mainClips, select, commit,
+    addCaptions, setAspect, commit, undo, redo, requestRender, select, openLeftTab, renderMediaBin, renderInspector, importFile, decodeMedia, newClip, newTextClip, ensureTrack, splitAt, clipById, mainClips, loadFont, projectReady: null,
+    setProject(p) { P = Object.assign(emptyProject(), p); selId = null; T = 0; commit(); },
+    catalog: { ASPECTS, LOOKS, EFFECTS, TRANSITIONS, ANIM_IN, ANIM_OUT, ANIM_LOOP, VOICES, BLENDS, TEXT_STYLES },
+    fontsReady: () => Promise.all([window.CravtoKit ? CravtoKit.ready(P) : null].concat(P.clips.filter((c) => c.type === "text").flatMap((c) => (c.layers ? c.layers.map((l) => l.fontFamily) : [c.font])).map((f) => loadFont(f)))).then(() => document.fonts && document.fonts.ready), TEXT_STYLES, ASPECTS, mainClips, select, commit,
     get time() { return T; }, get playing() { return playing; }, get selected() { return clipById(selId); },
     FILTER_OK
   };
 
-  (async () => {
+  window.SNEVideo.projectReady = (async () => {
     renderMediaBin();
     const saved = await store.load();
     if (saved) {
