@@ -1,4 +1,4 @@
-import { ExtrudeGeometry, ShapePath, type BufferGeometry } from 'three'
+import { ExtrudeGeometry, Path, ShapePath, ShapeUtils, Vector2, type BufferGeometry } from 'three'
 import type { Obj } from './scene'
 
 interface Command { command: string; args: number[] }
@@ -32,6 +32,29 @@ async function open(data: ArrayBuffer): Promise<Font> {
   return kit.create(new Uint8Array(data))
 }
 
+/**
+ * Kontur yang memotong dirinya sendiri (misalnya W di Plus Jakarta Sans) dipecah di titik potongnya menjadi kontur sederhana,
+ * karena pengisi segitiga hanya mengenal bentuk sederhana. Pecahan yang arahnya terbalik adalah celah kosong, jadi dibuang.
+ */
+export function untangle(points: Vector2[]): Vector2[][] {
+  const all: Vector2[][] = [], todo = [points], sign = Math.sign(ShapeUtils.area(points))
+  while (todo.length && all.length < 40) {
+    const p = todo.pop()!, n = p.length
+    let cut: [number, number, Vector2] | null = null
+    for (let i = 0; i < n - 2 && !cut; i++) for (let j = i + 2; j < n && !cut; j++) {
+      if (!i && j === n - 1) continue // berbagi titik awal
+      const a = p[i], b = p[i + 1], c = p[j], d = p[(j + 1) % n], r = [b.x - a.x, b.y - a.y], q = [d.x - c.x, d.y - c.y], k = r[0] * q[1] - r[1] * q[0]
+      if (Math.abs(k) < 1e-12) continue
+      const t = ((c.x - a.x) * q[1] - (c.y - a.y) * q[0]) / k, u = ((c.x - a.x) * r[1] - (c.y - a.y) * r[0]) / k
+      if (t > 1e-6 && t < 1 - 1e-6 && u > 1e-6 && u < 1 - 1e-6) cut = [i, j, new Vector2(a.x + r[0] * t, a.y + r[1] * t)]
+    }
+    if (!cut) { all.push(p); continue }
+    const [i, j, x] = cut
+    todo.push([x, ...p.slice(i + 1, j + 1)], [...p.slice(0, i + 1), x.clone(), ...p.slice(j + 1)])
+  }
+  return all.length < 2 ? all : all.filter((q) => Math.sign(ShapeUtils.area(q)) === sign)
+}
+
 /** Satu potong teks (seluruhnya, per baris, per kata, atau per huruf) beserta titik tengahnya, supaya bisa bergerak sendiri. */
 export interface Piece { geometry: BufferGeometry; x: number; y: number }
 
@@ -49,6 +72,12 @@ export async function textPieces(o: Obj): Promise<Piece[]> {
   let bucket: { path: ShapePath; n: number } | null = null
   const flush = () => {
     if (bucket?.n) {
+      bucket.path.subPaths = bucket.path.subPaths.flatMap((sub) => {
+        const pts = sub.getPoints(10)
+        if (pts.length > 2 && pts[0].distanceTo(pts.at(-1)!) < 1e-6) pts.pop()
+        const loops = untangle(pts)
+        return loops.length > 1 ? loops.map((q) => new Path(q)) : [sub] // yang sederhana tetap memakai lengkung aslinya
+      })
       const shapes = bucket.path.toShapes()
       if (shapes.length) {
         const geometry = new ExtrudeGeometry(shapes, { depth: o.depth, bevelEnabled: o.bevel > 0, bevelThickness: o.bevel, bevelSize: o.bevel * 0.7, bevelOffset: -o.bevel * 0.7, bevelSegments: 4, curveSegments: 10 })

@@ -49,6 +49,11 @@ export function connect(page: 'studio' | 'video' | 'motion', handlers: Record<st
   let queue: Promise<void> = Promise.resolve()
   const events = new EventSource(`/bridge/events?page=${page}&build=${build()}&tab=${tab}`)
   events.addEventListener('reload', () => { events.close(); location.reload() })
+  // Dua jendela dari halaman yang sama akan saling merebut perintah: yang terbaru dipakai, yang lama berhenti menyambung.
+  const twins = new BroadcastChannel(`cravto-${page}`)
+  const born = Date.now() + tab
+  twins.onmessage = (e) => { if (e.data > born) events.close() }
+  twins.postMessage(born)
   events.onmessage = (e) => {
     const { id, tool, args } = JSON.parse(e.data as string) as { id: string; tool: string; args: never }
     queue = queue.then(async () => {

@@ -67,11 +67,15 @@ async function sheet(times: number[]): Promise<Blob> {
   c.width = cols * (w + 6) - 6; c.height = rows * (h + 6) - 6; one.width = w; one.height = h
   V().pause()
   await V().fontsReady()
-  for (const [i, t] of times.entries()) {
-    const px = (i % cols) * (w + 6), py = Math.floor(i / cols) * (h + 6)
-    await V().prepareFrame(t); V().renderFrame(y, t, w, h); x.drawImage(one, px, py)
-    if (n > 1) { x.font = '600 14px sans-serif'; x.fillStyle = '#000B'; x.fillRect(px + 5, py + 5, 56, 21); x.fillStyle = '#FFF'; x.fillText(`${t.toFixed(1)} dtk`, px + 10, py + 20) }
-  }
+  // Decoder yang sama dengan ekspor: elemen <video> bisa melapor "seeked" sebelum bingkainya siap, sehingga yang tergambar bingkai lama.
+  V().beginFastExport()
+  try {
+    for (const [i, t] of [...times.entries()].sort((a, b) => a[1] - b[1])) { // decoder menutup klip yang sudah lewat
+      const px = (i % cols) * (w + 6), py = Math.floor(i / cols) * (h + 6)
+      await V().prepareFrame(t); V().renderFrame(y, t, w, h); x.drawImage(one, px, py)
+      if (n > 1) { x.font = '600 14px sans-serif'; x.fillStyle = '#000B'; x.fillRect(px + 5, py + 5, 62, 21); x.fillStyle = '#FFF'; x.fillText(`${t.toFixed(1)} dtk`, px + 10, py + 20) }
+    }
+  } finally { V().endFastExport() }
   return look(c, 1900)
 }
 const spread = (n: number) => { const d = V().duration(); return Array.from({ length: n }, (_, i) => ((i + 0.5) / n) * d) }

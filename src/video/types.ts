@@ -16,6 +16,8 @@ export interface Editor {
   readonly selected: Clip | undefined
   media: Map<string, Media>
   duration(): number
+  beginFastExport(): boolean
+  endFastExport(): unknown
   prepareFrame(t: number): Promise<void>
   renderFrame(ctx: CanvasRenderingContext2D, t: number, w: number, h: number): void
   fontsReady(): Promise<unknown>

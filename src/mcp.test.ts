@@ -7,6 +7,8 @@ import { antigravityJson, codexToml } from '../mcp/install.mjs'
 import { GUIDES, TOOLS } from '../mcp/tools.mjs'
 import { TEMPLATES } from './motion/templates'
 import { parseScene, track } from './motion/scene'
+import { untangle } from './motion/text3d'
+import { ShapeUtils, Vector2 } from 'three'
 
 const PORT = 5971, HOST = `127.0.0.1:${PORT}`
 let p: ChildProcess
@@ -55,8 +57,20 @@ test('semua template 3D sah, dan salah tulis ditolak dengan petunjuk', () => {
   expect(() => parseScene({ objects: [{ type: 'box', warna: '#FFF' }] })).toThrow('"warna" tidak dikenal')
   expect(() => parseScene({ objects: [{ id: 'a', type: 'box', parent: 'b' }, { id: 'b', type: 'box', parent: 'a' }] })).toThrow('berputar')
   expect(() => parseScene({ objects: [{ type: 'image' }] })).toThrow('src')
+  expect(() => parseScene({ objects: [{ type: 'lathe' }] })).toThrow('path')
+  expect(parseScene({ lights: [{ type: 'sky', from: 2, to: 4 }] }).lights[0]).toMatchObject({ type: 'sky', from: 2, to: 4, soft: 0 })
 })
 test('kunci gerak: menahan di ujung, bergerak di tengah, cut melompat', () => {
   const keys = [{ t: 1, v: 0, ease: 'linear' as const }, { t: 3, v: 10, ease: 'linear' as const }, { t: 4, v: 50, ease: 'linear' as const, cut: true }], at = (t: number) => track(keys, (k) => k.v, 0, t)
   expect([at(0), at(1), at(2), at(3), at(3.9), at(4), at(9)]).toEqual([0, 0, 5, 10, 10, 50, 50])
+})
+test('huruf yang garisnya memotong diri sendiri dipecah tanpa mengubah luasnya', () => {
+  const W = [[206, 0], [11, 745], [179, 745], [326, 121], [281, 121], [436, 745], [596, 745], [751, 121], [706, 121], [853, 745], [1021, 745], [826, 0], [646, 0], [490, 600], [542, 600], [386, 0]].map(([x, y]) => new Vector2(x, y)), area = (p: Vector2[]) => Math.abs(ShapeUtils.area(p))
+  const loops = untangle(W)
+  expect(loops.length).toBeGreaterThan(1)
+  expect(loops.every((l) => untangle(l).length === 1)).toBe(true)
+  // Semua segitiga pengisinya utuh: jumlah luasnya sama dengan luas tiap pecahan
+  for (const l of loops) expect(ShapeUtils.triangulateShape(l, []).reduce((s, t) => s + area(t.map((i) => l[i])), 0)).toBeCloseTo(area(l), 3)
+  const square = [[0, 0], [2, 0], [2, 2], [0, 2]].map(([x, y]) => new Vector2(x, y))
+  expect(untangle(square)).toEqual([square])
 })

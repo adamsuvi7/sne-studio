@@ -1,6 +1,6 @@
 # Catatan progres
 
-Serah terima antara Claude Code, Codex, dan Antigravity. Terakhir diperbarui: 2026-12-24, Claude Code.
+Serah terima antara Claude Code, Codex, dan Antigravity. Terakhir diperbarui: 2026-12-25, Claude Code.
 
 ## Aturan serah terima
 
@@ -13,46 +13,33 @@ Serah terima antara Claude Code, Codex, dan Antigravity. Terakhir diperbarui: 20
 
 ## Keadaan sekarang
 
-- `origin/main` pada `760b73e` (PR #9, dokumentasi serah terima); kode aplikasi tetap seperti `998a06b`. Situs: https://sne-studio-cyan.vercel.app; deploy terbaru belum diverifikasi di sesi ini.
-- Isi utama: editor multi-halaman, 25 template (10 carousel Instagram), tipografi ala Phonto, Foto Pro, CopyCat Grade, Look Film, hapus background, dan ekspor PNG, PDF, PPTX, serta Canva.
-- Branch kerja: `feat/mcp-3d-video`. Isinya perubahan PR #6 ditambah reset panel setiap membuka proyek di HP (commit pertama), lalu MCP, Cravto 3D, dan video referensi (commit kedua).
-- Validasi 2026-12-16: 50 tes dan build lolos; lint lima berkas kode yang diubah lolos. Tiga kesalahan lint lama di `FilmLookReel.tsx` sudah dibereskan 2026-12-24.
+- Live di https://sne-studio-cyan.vercel.app, sama dengan `main` pada `0d79b9d` (PR #10). 60 tes, lint, dan build lolos.
+- Isi utama: editor multi-halaman, 25 template, Foto Pro dan hapus objek, CopyCat Grade, Look Film, Cravto 3D (`/motion`), Cravto Video dengan penyuntingan berdasarkan referensi, dan server MCP lokal (25 alat).
+- Server MCP terdaftar di Claude Code, Codex, dan Antigravity di komputer pengguna, dan berjalan dari folder ini.
 
 ## Sedang dikerjakan
 
-### MCP, Cravto 3D, dan video berdasarkan referensi (Claude Code, 2026-12-24)
+PR dari `feat/motion-soft-light`, menunggu keputusan pengguna untuk merge (Claude Code). Berasal dari pembuatan dua video 9:16 berdurasi 1 menit lewat MCP (3D, lalu teks, musik, dan ekspor); 61 tes, lint, dan build lolos:
 
-Selesai dan diuji lokal. PR dibuka dari `feat/mcp-3d-video`, menunggu keputusan pengguna untuk merge. PR itu juga memuat perubahan editor HP di bawah. Rancangannya ada di `CLAUDE.md` bagian MCP.
+- `src/motion/text3d.ts`: huruf yang garisnya memotong diri sendiri (W di Plus Jakarta Sans) tidak lagi rusak.
+- `src/motion/engine.ts`: lantai polos mengikuti kamera, jadi adegan boleh berpindah jauh.
+- `src/motion/scene.ts` dan `engine.ts`: cahaya langit (`sky`) dan lampu lebar (`soft`) memberi bayangan lembut, lampu bisa berlaku per adegan (`from`, `to`), dan bentuk putar baru (`lathe`). Peta bayangan digambar ulang untuk setiap potret, jadi render lebih lama; batas objek dan kunci gerak ikut dinaikkan.
+- `src/mcp/video.ts`: `video_view` memakai decoder ekspor. Lewat elemen `<video>`, pratinjaunya kadang menampilkan bingkai lama; hasil ekspornya sejak awal benar.
+- `src/mcp/bridge.ts`: dua jendela dari halaman yang sama tidak lagi berebut perintah (adegan masuk ke satu jendela, pratinjau dijawab jendela lain). Yang terbaru dipakai. Sudah dicoba dengan dua tab.
 
-- [x] Server MCP dan jembatan halaman, 25 alat
-- [x] Alat desain dan foto, termasuk hapus objek (kuasnya di Foto Pro)
-- [x] Halaman Cravto 3D dan ekspor MP4
-- [x] Analisis video referensi, penyuntingan otomatis, kunci gerak, CopyCat Grade di video
-- [x] Terdaftar di Claude Code, Codex, dan Antigravity di komputer pengguna
-- [ ] Dicoba dari percakapan sungguhan di ketiga alat (aplikasinya perlu dibuka ulang dulu)
-
-Sudah diuji: 60 tes, lint, dan build; semua template 3D dilihat; ekspor MP4 3D dan video; video referensi buatan (panjang potongan, larut, 120 BPM, dan kamera mendekat terbaca benar); dua proses MCP bersamaan berbagi proyek yang sama. Belum diuji: video referensi asli, model GLB, halaman 3D di HP, dan kuas hapus objek dengan tangan (mesinnya sudah diuji lewat MCP).
-
-### Editor HP (Codex, selesai diuji lokal)
-
-Tidak ada proses implementasi aktif. Validasi lokal editor HP selesai; perubahannya menjadi commit pertama di `feat/mcp-3d-video`.
-
-Chrome lokal diuji pada 360×800, 390×844, 820×1180, dan 1280×900. Alur: buka Cerita Savana dari beranda, terapkan ulang dari panel Template, tekan Fit, buka panel lalu kembali ke beranda dan buat Instagram Post. Panel HP tertutup pada setiap pembukaan dan sesudah memilih template; desktop tetap mempertahankan panel. Slide pertama muat pada HP (zoom 23% di 360 px, 26% di 390 px); desktop tetap memuat seluruh panorama. Tidak ada luapan lebar dokumen pada alur tersebut. Ini pengujian viewport desktop, belum perangkat HP atau gestur sentuh.
-
-Tambahan di luar PR #6: `openDoc` menutup panel pada layar sempit karena inisialisasi `uiStore` saja tidak menangani perpindahan antarproyek. PR #7 belum disentuh.
-
-Dua PR berstatus draf:
+Dua PR draf juga menunggu keputusan pengguna:
 
 | PR | Isi | Yang belum |
 | --- | --- | --- |
-| #6 `fix/mobile-editor-view` | Editor di HP: panel tertutup dulu, panorama dipaskan ke slide pertama | Sudah termasuk di PR `feat/mcp-3d-video`: tutup PR ini sesudah itu di-merge. Masih perlu HP sungguhan |
-| #7 `feat/cloud-sync` | Simpan proyek dan foto ke akun (Neon); template masuk sebagai halaman baru | Dicoba dengan Neon sungguhan. Pengguna perlu menyiapkan Neon dan dua variabel di Vercel; langkahnya ada di isi PR |
-
-Catatan sesi sebelumnya: keduanya bisa digabung tanpa konflik per 2026-12-15; belum diperiksa ulang setelah tambahan lokal `projects.ts`.
+| #6 `fix/mobile-editor-view` | Editor di HP | Isinya sudah masuk lewat PR #10. Tinggal ditutup |
+| #7 `feat/cloud-sync` | Simpan proyek dan foto ke akun (Neon); template masuk sebagai halaman baru | Digabung dengan `main` terbaru dan dicoba dengan Neon sungguhan. Pengguna perlu menyiapkan Neon dan dua variabel di Vercel; langkahnya ada di isi PR |
 
 ## Belum dikerjakan atau belum diuji
 
-- Seluruh editor belum dites di HP sungguhan.
+- Bila komputer tidur saat ekspor 3D, pekerjaannya gagal dan perintah berikutnya ikut mengantre di belakangnya. Tutup jendela Cravto, lalu ulangi. Untuk video panjang, ekspor per potongan (`from`, `to`) lebih aman.
+- Seluruh editor dan halaman 3D belum dites di HP sungguhan.
+- MCP dari percakapan sungguhan baru dicoba di Claude Code, sebagian (panduan, ekspor 3D, tunggu pekerjaan); alat lainnya, Codex, dan Antigravity baru lewat klien uji.
+- Belum diuji: video referensi asli (baru video buatan), model GLB, dan kuas hapus objek dengan tangan.
 - Hapus background belum dibandingkan langsung dengan Canva, dan baru dites di GPU Intel.
 - Berkas model hapus background versi lama (115 MB) tidak dibersihkan dari cache browser pengguna.
 - Sesudah deploy, tab yang masih terbuka meminta berkas versi lama (404) sampai dimuat ulang.
@@ -78,6 +65,7 @@ Catatan sesi sebelumnya: keduanya bisa digabung tanpa konflik per 2026-12-15; be
 
 ## Riwayat
 
+- 2026-12-24, PR #10: MCP, Cravto 3D, video berdasarkan referensi, hapus objek, dan perbaikan editor di HP.
 - 2026-12-16, Codex: validasi lokal PR #6 pada empat viewport, perbaiki panel yang terbawa antarproyek; 50 tes/build/lint berkas perubahan lolos, tiga kesalahan lint baseline dicatat, tanpa commit/push/merge.
 - 2026-12-15: berkas serah terima (`AGENTS.md`, catatan ini) untuk Codex dan Antigravity.
 - 2026-12-15, PR #8: Look Film (20 look film dan tayangan ala reel).

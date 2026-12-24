@@ -4,7 +4,7 @@
 export type Vec3 = [number, number, number]
 export const EASES = ['linear', 'in', 'out', 'inOut', 'expo', 'back', 'elastic', 'bounce', 'step'] as const
 export type Ease = (typeof EASES)[number]
-export const TYPES = ['box', 'sphere', 'cylinder', 'cone', 'capsule', 'torus', 'knot', 'ring', 'plane', 'gem', 'star', 'heart', 'text', 'svg', 'image', 'video', 'phone', 'laptop', 'model', 'tube', 'particles', 'group'] as const
+export const TYPES = ['box', 'sphere', 'cylinder', 'cone', 'capsule', 'torus', 'knot', 'ring', 'plane', 'gem', 'star', 'heart', 'text', 'svg', 'image', 'video', 'phone', 'laptop', 'model', 'tube', 'lathe', 'particles', 'group'] as const
 export type ObjType = (typeof TYPES)[number]
 export const MATERIALS = ['clay', 'matte', 'plastic', 'glossy', 'metal', 'chrome', 'gold', 'glass', 'frosted', 'neon', 'holo', 'toon'] as const
 export type MaterialName = (typeof MATERIALS)[number]
@@ -74,7 +74,8 @@ export interface Obj {
   speed: number
 }
 export interface CamKey { t: number; pos?: Vec3; look?: Vec3; fov?: number; roll?: number; ease: Ease; /** Langsung pindah, bukan bergerak */ cut?: boolean }
-export interface Light { type: 'sun' | 'spot' | 'point'; pos: Vec3; look: Vec3; color: string; intensity: number; shadow: boolean; angle: number }
+/** `sky` = cahaya dari seluruh langit di arah `pos`: celah dan kolong benda menggelap halus. `soft` = lebar lampu; makin lebar, tepi bayangannya makin kabur. */
+export interface Light { type: 'sun' | 'spot' | 'point' | 'sky'; pos: Vec3; look: Vec3; color: string; intensity: number; shadow: boolean; angle: number; soft: number; from: number; to: number }
 export interface Sound { src: string; at: number; from: number; dur: number; volume: number; fadeIn: number; fadeOut: number }
 export interface Scene {
   name: string
@@ -177,7 +178,7 @@ function object(r: Reader, i: number): Obj {
     from: r.num('from', 0, 0, 3600), to: r.num('to', 1e9, 0, 1e9), parent: r.get('parent') === undefined ? undefined : r.str('parent', '', 60), face: r.bool('face', false),
     in: r.sub('in', inOut), out: r.sub('out', inOut),
     loop: r.sub('loop', (l) => ({ type: l.one('type', 'float', LOOPS), speed: l.num('speed', 1, -50, 50), amount: l.num('amount', 1, 0, 100) })),
-    keys: r.list('keys', 400, (k) => ({ t: k.num('t', 0, 0, 3600), pos: k.optVec('pos'), rot: k.optVec('rot'), scale: k.scale('scale'), opacity: k.opt('opacity', 0, 1), color: k.get('color') === undefined ? undefined : k.color('color', color), ease: k.one('ease', 'inOut', EASES) })).sort((a, b) => a.t - b.t),
+    keys: r.list('keys', 2000, (k) => ({ t: k.num('t', 0, 0, 3600), pos: k.optVec('pos'), rot: k.optVec('rot'), scale: k.scale('scale'), opacity: k.opt('opacity', 0, 1), color: k.get('color') === undefined ? undefined : k.color('color', color), ease: k.one('ease', 'inOut', EASES) })).sort((a, b) => a.t - b.t),
     repeat: r.sub('repeat', (p) => { const c = p.get('count'); return { count: typeof c === 'number' ? [c, 1, 1] as Vec3 : p.vec('count', [3, 1, 1], 200), gap: p.vec('gap', [1.2, 1.2, 1.2]), circle: p.opt('circle', 0, 1000), stagger: p.num('stagger', 0.05, 0, 10) } }),
     size: typeof size === 'number' ? [size, size, size] : type === 'text' ? [1, 1, 1] : r.vec('size', [1, 1, 1], 1000),
     radius: r.num('radius', type === 'box' ? 0.06 : type === 'image' || type === 'video' ? 0.08 : 0.5, 0, 1000), depth: r.num('depth', type === 'text' || type === 'svg' ? 0.2 : type === 'image' || type === 'video' ? 0.04 : 1, 0, 1000), tube: r.num('tube', 0.18, 0.001, 100), points: r.num('points', 5, 3, 60),
@@ -191,14 +192,14 @@ function object(r: Reader, i: number): Obj {
   if (o.repeat) { o.repeat.count = o.repeat.count.map((n) => Math.max(1, Math.round(n))) as Vec3; if (o.repeat.count.reduce((a, b) => a * b, 1) > 400) r.bad('repeat', 'paling banyak 400 salinan; untuk lebih banyak pakai particles') }
   if (['image', 'video', 'model'].includes(type) && !o.src) r.bad('src', 'alamat berkas lengkap')
   if (type === 'svg' && !o.d && !o.src) r.bad('d', 'jalur SVG, atau src berkas .svg')
-  if (type === 'tube' && !o.path.length) r.bad('path', 'minimal dua titik')
+  if ((type === 'tube' || type === 'lathe') && !o.path.length) r.bad('path', 'minimal dua titik')
   return o
 }
 
 const LIGHTS: Light[] = [
-  { type: 'spot', pos: [4, 6, 5], look: [0, 0, 0], color: '#FFF4E6', intensity: 3, shadow: true, angle: 40 },
-  { type: 'sun', pos: [-5, 3, 2], look: [0, 0, 0], color: '#CFE3FF', intensity: 0.8, shadow: false, angle: 40 },
-  { type: 'point', pos: [0, 3, -5], look: [0, 0, 0], color: '#FFFFFF', intensity: 2, shadow: false, angle: 40 },
+  { type: 'spot', pos: [4, 6, 5], look: [0, 0, 0], color: '#FFF4E6', intensity: 3, shadow: true, angle: 40, soft: 0, from: 0, to: 1e9 },
+  { type: 'sun', pos: [-5, 3, 2], look: [0, 0, 0], color: '#CFE3FF', intensity: 0.8, shadow: false, angle: 40, soft: 0, from: 0, to: 1e9 },
+  { type: 'point', pos: [0, 3, -5], look: [0, 0, 0], color: '#FFFFFF', intensity: 2, shadow: false, angle: 40, soft: 0, from: 0, to: 1e9 },
 ]
 
 export function parseScene(raw: unknown): Scene {
@@ -216,8 +217,8 @@ export function parseScene(raw: unknown): Scene {
       shake: c.num('shake', 0, 0, 100), blur: c.num('blur', 0, 0, 100),
       focus: ((f) => (f === undefined ? undefined : typeof f === 'string' ? f : c.vec('focus', [0, 0, 0])))(c.get('focus')),
     })) ?? { fov: 35, keys: [], shake: 0, blur: 0 },
-    lights: r.get('lights') === undefined ? LIGHTS : r.list('lights', 12, (l) => ({ type: l.one('type', 'spot', ['sun', 'spot', 'point']), pos: l.vec('pos', [4, 6, 5]), look: l.vec('look', [0, 0, 0]), color: l.color('color', '#FFFFFF'), intensity: l.num('intensity', 2, 0, 1000), shadow: l.bool('shadow', false), angle: l.num('angle', 40, 1, 89) })),
-    objects: r.list('objects', 300, object),
+    lights: r.get('lights') === undefined ? LIGHTS : r.list('lights', 40, (l) => ({ type: l.one('type', 'spot', ['sun', 'spot', 'point', 'sky']), pos: l.vec('pos', [4, 6, 5]), look: l.vec('look', [0, 0, 0]), color: l.color('color', '#FFFFFF'), intensity: l.num('intensity', 2, 0, 1000), shadow: l.bool('shadow', false), angle: l.num('angle', 40, 1, 89), soft: l.num('soft', 0, 0, 100), from: l.num('from', 0, 0, 3600), to: l.num('to', 1e9, 0, 1e9) })),
+    objects: r.list('objects', 500, object),
     post: r.sub('post', (p) => ({ bloom: p.num('bloom', 0, 0, 100), vignette: p.num('vignette', 0, 0, 100), grain: p.num('grain', 0, 0, 100), chroma: p.num('chroma', 0, 0, 100), motionBlur: p.num('motionBlur', 50, 0, 100), look: p.get('look') === undefined ? undefined : p.str('look', ''), lookAmount: p.num('lookAmount', 100, 0, 100) })) ?? { bloom: 12, vignette: 18, grain: 4, chroma: 0, motionBlur: 50, lookAmount: 100 },
     sounds: r.list('sounds', 20, (a) => ({ src: a.str('src', ''), at: a.num('at', 0, 0, 3600), from: a.num('from', 0, 0, 36_000), dur: a.num('dur', 1e9, 0.01, 1e9), volume: a.num('volume', 1, 0, 4), fadeIn: a.num('fadeIn', 0, 0, 60), fadeOut: a.num('fadeOut', 0, 0, 60) })),
   }

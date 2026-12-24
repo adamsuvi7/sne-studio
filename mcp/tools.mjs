@@ -109,11 +109,13 @@ type: box (size,radius) sphere(radius) cylinder/cone(radius,depth) capsule torus
   image/video: src, width, radius, depth, curve (derajat lengkung), start (detik awal video). phone/laptop: src untuk layarnya, width. model: src .glb, width, clip. svg: d atau src .svg, width, depth
   src: alamat berkas lengkap, "asset:<id>", atau "design:<id proyek>/<halaman>" untuk memakai desain Studio
   tube: path [[x,y,z],..], tube (tebal), draw {at,dur} tergambar perlahan. particles: count, area [x,y,z], radius, drift "float|snow|rise|burst|orbit", speed. group: wadah untuk parent
+  lathe: path [[jari-jari,tinggi,0],..] dari bawah ke atas, diputar menjadi benda bulat yang mulus (badan tokoh, vas, kain jatuh)
   repeat: {"count":[8,1,5],"gap":[1,0,1],"stagger":0.03} atau "circle":radius
 material: clay matte plastic glossy metal chrome gold glass frosted neon holo toon, atau {"type":"neon","glow":4,"roughness","metalness","color"}
 Gerak: in/out {"type":"pop|rise|drop|fade|spin|left|right|zoom|flip","at":0.5,"dur":0.8,"ease"}; loop {"type":"spin|float|pulse|swing|orbit","speed","amount"}; keys [{"t":0,"pos","rot","scale","opacity","color","ease":"linear|in|out|inOut|expo|back|elastic|bounce|step"}]
 camera: {"fov":35,"keys":[{"t":0,"pos":[0,1,8],"look":[0,0,0],"fov","roll","cut":true}],"blur":0..100 (bokeh),"focus":"id" atau titik,"shake":0..100} atau "orbit":{center,radius,height,from,to} (derajat)
-lights: [{"type":"spot|sun|point","pos","look","color","intensity":1..6,"shadow","angle"}]; kosong = tiga lampu bawaan
+lights: [{"type":"spot|sun|point","pos","look","color","intensity":1..6,"shadow","angle","soft":0..3 (lebar lampu: bayangan makin lembut),"from","to" (detik menyala, untuk cahaya berbeda tiap adegan)}]; kosong = tiga lampu bawaan
+  {"type":"sky","pos":[0,8,8],"intensity":0.8} = cahaya langit: celah dan kolong benda menggelap halus, benda terasa menapak. Pakai untuk tokoh dan gaya tanah liat, bersama world.strength sekitar 0.25. Render sekitar dua kali lebih lama
 world: {"env":"studio|soft|sunset|night|none","strength":0..2,"exposure":1,"fog":{color,near,far}}; floor: {"y":-1.5,"mode":"shadow|solid|glossy","color"}
 post: {"bloom","vignette","grain","chroma","motionBlur":50,"look":"id dari design_list looks atau alamat foto acuan","lookAmount"} semuanya 0..100
 sounds: [{"src":"D:\\\\musik.mp3","at":0,"from":0,"volume":1,"fadeIn","fadeOut"}]
